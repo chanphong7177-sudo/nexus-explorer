@@ -9,6 +9,7 @@ namespace NexusExplorer.Helpers;
 public static class XamlHelpers
 {
     public static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+    public static Visibility ShowBoth(bool first, bool second) => first && second ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility Hide(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility ShowIfText(string? value) => string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;
     public static bool Not(bool value) => !value;

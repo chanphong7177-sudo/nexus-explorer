@@ -23,6 +23,15 @@ public interface INavigationService
     Location? GetParent(Location location);
     IReadOnlyList<Location> GetBreadcrumb(Location location);
 
+    /// <summary>Recursive search for <paramref name="query"/> under <paramref name="folder"/>.</summary>
+    Location Search(string folder, string query);
+
+    /// <summary>Duplicate finder page for <paramref name="folder"/>.</summary>
+    Location Duplicates(string folder);
+
+    /// <summary>Storage analyzer page for <paramref name="folder"/>.</summary>
+    Location Storage(string folder);
+
     /// <summary>Returns the library that contains <paramref name="path"/>, if any.</summary>
     (Location Library, KnownFolderId Id)? FindLibraryAncestor(string path);
 
@@ -121,13 +130,86 @@ public sealed class NavigationService : INavigationService
             Location.ThisPCKey => ThisPC,
             Location.RecentKey => Recent,
             Location.FavoritesKey => Favorites,
+            var k when k.StartsWith(Location.SearchPrefix, StringComparison.Ordinal) => ResolveTool(key, LocationKind.Search),
+            var k when k.StartsWith(Location.DuplicatesPrefix, StringComparison.Ordinal) => ResolveTool(key, LocationKind.Duplicates),
+            var k when k.StartsWith(Location.StoragePrefix, StringComparison.Ordinal) => ResolveTool(key, LocationKind.Storage),
             _ when System.IO.Path.IsPathFullyQualified(key) => FromPath(key),
+            _ => null,
+        };
+    }
+
+    // ----- Tool pages -----------------------------------------------------------------------
+    // Keys look like "nexus:search?in=<escaped folder>&q=<escaped query>", so a search tab can be
+    // restored after a restart and back/forward work like for folders.
+
+    public Location Search(string folder, string query)
+    {
+        var scope = FromPath(folder);
+        var trimmed = query.Trim();
+        return new Location(
+            $"{Location.SearchPrefix}in={Uri.EscapeDataString(scope.Path!)}&q={Uri.EscapeDataString(trimmed)}",
+            LocationKind.Search,
+            $"“{trimmed}” in {scope.Title}",
+            Glyphs.Search,
+            scope.Path)
+        {
+            Query = trimmed,
+        };
+    }
+
+    public Location Duplicates(string folder)
+    {
+        var scope = FromPath(folder);
+        return new Location($"{Location.DuplicatesPrefix}in={Uri.EscapeDataString(scope.Path!)}", LocationKind.Duplicates, $"Duplicates in {scope.Title}", Glyphs.Duplicates, scope.Path);
+    }
+
+    public Location Storage(string folder)
+    {
+        var scope = FromPath(folder);
+        return new Location($"{Location.StoragePrefix}in={Uri.EscapeDataString(scope.Path!)}", LocationKind.Storage, $"Storage of {scope.Title}", Glyphs.Storage, scope.Path);
+    }
+
+    private Location? ResolveTool(string key, LocationKind kind)
+    {
+        var query = key[(key.IndexOf('?') + 1)..];
+        string? folder = null, text = null;
+        foreach (var part in query.Split('&'))
+        {
+            var eq = part.IndexOf('=');
+            if (eq <= 0)
+            {
+                continue;
+            }
+
+            var value = Uri.UnescapeDataString(part[(eq + 1)..]);
+            switch (part[..eq])
+            {
+                case "in": folder = value; break;
+                case "q": text = value; break;
+            }
+        }
+
+        if (folder is null || !System.IO.Path.IsPathFullyQualified(folder))
+        {
+            return null;
+        }
+
+        return kind switch
+        {
+            LocationKind.Search when !string.IsNullOrWhiteSpace(text) => Search(folder, text),
+            LocationKind.Duplicates => Duplicates(folder),
+            LocationKind.Storage => Storage(folder),
             _ => null,
         };
     }
 
     public Location? GetParent(Location location)
     {
+        if (location.IsToolPage && location.Path is not null)
+        {
+            return FromPath(location.Path); // "Up" from a tool page returns to its folder
+        }
+
         switch (location.Kind)
         {
             case LocationKind.Home:
@@ -146,6 +228,11 @@ public sealed class NavigationService : INavigationService
 
     public IReadOnlyList<Location> GetBreadcrumb(Location location)
     {
+        if (location.IsToolPage && location.Path is not null)
+        {
+            return [.. GetBreadcrumb(FromPath(location.Path)), location];
+        }
+
         if (location.IsVirtual || location.Path is null)
         {
             return location.Kind == LocationKind.Home ? [Home] : [Home, location];

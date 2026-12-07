@@ -17,6 +17,12 @@ public enum LocationKind
     Drive,
     /// <summary>Any other folder path.</summary>
     Folder,
+    /// <summary>Recursive search results under <see cref="Location.Path"/>.</summary>
+    Search,
+    /// <summary>Duplicate file finder for the folder in <see cref="Location.Path"/>.</summary>
+    Duplicates,
+    /// <summary>Storage analyzer (folder sizes) for the folder in <see cref="Location.Path"/>.</summary>
+    Storage,
 }
 
 /// <summary>
@@ -29,9 +35,22 @@ public sealed record Location(string Key, LocationKind Kind, string Title, strin
     public const string ThisPCKey = "nexus:thispc";
     public const string RecentKey = "nexus:recent";
     public const string FavoritesKey = "nexus:favorites";
+    public const string SearchPrefix = "nexus:search?";
+    public const string DuplicatesPrefix = "nexus:duplicates?";
+    public const string StoragePrefix = "nexus:storage?";
 
-    /// <summary>True for app pages that do not map to a file system path.</summary>
-    public bool IsVirtual => Kind is LocationKind.Home or LocationKind.ThisPC or LocationKind.Recent or LocationKind.Favorites;
+    /// <summary>
+    /// True for app pages that are not themselves a folder: Home, This PC, Recent, Favorites, and the
+    /// tool pages (search, duplicates, storage), whose <see cref="Path"/> is the folder they work on.
+    /// </summary>
+    public bool IsVirtual => Kind is LocationKind.Home or LocationKind.ThisPC or LocationKind.Recent or LocationKind.Favorites
+        or LocationKind.Search or LocationKind.Duplicates or LocationKind.Storage;
+
+    /// <summary>Search, duplicates or storage page: a tool scoped to the folder in <see cref="Path"/>.</summary>
+    public bool IsToolPage => Kind is LocationKind.Search or LocationKind.Duplicates or LocationKind.Storage;
+
+    /// <summary>The search text of a <see cref="LocationKind.Search"/> location, otherwise null.</summary>
+    public string? Query { get; init; }
 
     /// <summary>True when the location is a real place on disk that can be pinned or recorded as recent.</summary>
     public bool IsPhysical => !IsVirtual && Path is not null;

@@ -38,6 +38,7 @@ ViewModels ── MainViewModel ─┬─ FileBrowserViewModel (one per tab, plu
   │ constructor injection
 Services ── INavigationService, IFileSystemService, IMetadataStore, ISettingsService,
             IThemeService, IShortcutService, INotificationService, IAppLogger,
+            ISearchService, IDuplicateFinder, IStorageAnalyzer,
             IFileOperationService, IFileClipboardService, IThumbnailService, IPreviewService
   │
 Platform ── DriveInfo, SHGetKnownFolderPath, SQLite, %LocalAppData%\NexusExplorer
@@ -110,9 +111,32 @@ HighContrast). `ThemeService` sets `ElementTheme` on the window root, updates ca
 and applies the accent by mutating the shared accent brushes and `SystemAccentColor*` resources,
 then re-applies the theme so built-in WinUI controls pick it up.
 
+## Tool pages (Milestone 5)
+
+Search, duplicate finder and storage analyzer are *locations*, not dialogs, so they get tabs,
+history, breadcrumbs and session restore for free.
+
+- `Location` kinds `Search`, `Duplicates`, `Storage`, keys `nexus:search?in=<folder>&q=<text>`,
+  `nexus:duplicates?in=<folder>`, `nexus:storage?in=<folder>`. `Path` is the folder the tool works
+  on, so *Up* goes back to it. `IsToolPage` marks them; they are virtual (not pinned, not watched).
+- `Services/Search`:
+  - `SearchQuery` parses the search text into name patterns and filters, with warnings for
+    anything it cannot read. `MatchesEntry` is span-based so the walk does not allocate per file.
+  - `SearchService` walks with `FileSystemEnumerable` on a worker thread and hands matches over in
+    batches (200 items or 250 ms). `FileBrowserViewModel.RunSearchAsync` queues them and drains on
+    the UI thread, one drain pending at a time, then sorts once at the end.
+  - `DuplicateFinder`: size buckets, edge hash, full SHA-256; two readers at a time.
+  - `StorageAnalyzer`: one recursive walk per child folder (4 in parallel), totals per category.
+- `Services/FileSystem/BatchRenamer` plans (pure, checked) and applies renames in two phases with
+  rollback. `BatchRenameViewModel` rebuilds the plan on every option change, so the preview is
+  exactly what will run.
+- View models: `DuplicatesViewModel`, `StorageViewModel` (owned by the pane's
+  `FileBrowserViewModel` while the page is open, cancelled when it navigates away).
+  `FileBrowserView` shows the item list, the duplicates panel or the storage panel by page kind.
+
 ## Extension points for later milestones
 
 | Milestone | Hook |
 | --- | --- |
-| M5 search | `IMetadataStore` migrations (index tables) |
+| Indexed search (after M5) | `ISearchService` is the seam: an index-backed implementation can replace the file walk; `IMetadataStore` migrations hold the index tables |
 | M6 | settings model and shortcut registry are data-driven |

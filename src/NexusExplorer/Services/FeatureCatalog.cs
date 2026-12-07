@@ -13,7 +13,6 @@ public sealed record PlannedFeature(string Name, int Milestone, string Descripti
 /// </summary>
 public static class FeatureCatalog
 {
-    public static readonly PlannedFeature AdvancedSearch = new(
-        "Advanced search", 5,
-        "The search box currently filters the visible folder by name. Indexed, recursive search arrives in Milestone 5.");
+    // Nothing planned is shown in the UI right now: search shipped in Milestone 5.
+    // Packaging and the installer (Milestone 6) have no UI surface.
 }

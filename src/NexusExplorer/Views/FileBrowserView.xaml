@@ -41,6 +41,9 @@
       <MenuFlyoutItem x:Name="RenameMenuItem" KeyboardAcceleratorTextOverride="F2" Text="Rename" Click="Menu_Rename">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AC;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="BatchRenameMenuItem" Text="Batch rename…" Click="Menu_BatchRename">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AC;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
       <MenuFlyoutItem x:Name="DeleteMenuItem" KeyboardAcceleratorTextOverride="Del" Text="Delete" Click="Menu_Delete">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
@@ -48,6 +51,15 @@
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE894;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
       <MenuFlyoutSeparator />
+      <MenuFlyoutItem x:Name="OpenLocationMenuItem" Text="Open file location" Click="Menu_OpenLocation">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE838;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="FindDuplicatesMenuItem" Text="Find duplicates in this folder" Click="Menu_FindDuplicates">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="AnalyzeStorageMenuItem" Text="Analyze storage" Click="Menu_AnalyzeStorage">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEB05;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
       <MenuFlyoutItem x:Name="CopyPathMenuItem" Text="Copy path" Click="Menu_CopyPath">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71B;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
@@ -83,6 +95,13 @@
       </MenuFlyoutItem>
       <MenuFlyoutItem x:Name="ClearRecentItem" Text="Clear recent locations" Click="Bg_ClearRecent">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutSeparator x:Name="BgToolsSeparator" />
+      <MenuFlyoutItem x:Name="BgFindDuplicatesItem" Text="Find duplicates here" Click="Bg_FindDuplicates">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="BgAnalyzeStorageItem" Text="Analyze storage" Click="Bg_AnalyzeStorage">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEB05;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
       <MenuFlyoutSeparator x:Name="BgCreateSeparator" />
       <MenuFlyoutItem x:Name="BgNewFolderItem" KeyboardAcceleratorTextOverride="Ctrl+Shift+N" Text="New folder" Click="Bg_NewFolder">
@@ -241,7 +260,18 @@
         </Grid.ColumnDefinitions>
         <StackPanel Spacing="2">
           <TextBlock Style="{StaticResource NexusTitleTextStyle}" Text="{x:Bind Browser.Title, Mode=OneWay, FallbackValue=''}" />
-          <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind Browser.ItemCountText, Mode=OneWay, FallbackValue=''}" />
+          <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind Browser.ItemCountText, Mode=OneWay, FallbackValue=''}" Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsItemsPage), Mode=OneWay, FallbackValue=Collapsed}" />
+          <TextBlock
+            Style="{StaticResource NexusCaptionTextStyle}"
+            Text="{x:Bind Browser.SearchStatusText, Mode=OneWay, FallbackValue=''}"
+            TextWrapping="Wrap"
+            Visibility="{x:Bind helpers:XamlHelpers.ShowIfText(Browser.SearchStatusText), Mode=OneWay, FallbackValue=Collapsed}" />
+          <TextBlock
+            Foreground="{ThemeResource NexusSampleBrush}"
+            Style="{StaticResource NexusCaptionTextStyle}"
+            Text="{x:Bind Browser.SearchWarningText, Mode=OneWay, FallbackValue=''}"
+            TextWrapping="Wrap"
+            Visibility="{x:Bind helpers:XamlHelpers.ShowIfText(Browser.SearchWarningText), Mode=OneWay, FallbackValue=Collapsed}" />
         </StackPanel>
         <Border
           Grid.Column="1"
@@ -266,6 +296,7 @@
       </Grid>
 
       <ProgressBar Grid.Row="1" Margin="20,0" IsIndeterminate="True" Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsLoading), Mode=OneWay, FallbackValue=Collapsed}" />
+      <ProgressBar Grid.Row="1" Margin="20,0" IsIndeterminate="True" Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsSearching), Mode=OneWay, FallbackValue=Collapsed}" />
 
       <!-- Details column headers -->
       <Grid
@@ -274,7 +305,7 @@
         Padding="4,0,8,0"
         BorderBrush="{ThemeResource NexusDividerBrush}"
         BorderThickness="0,0,0,1"
-        Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsDetailsView), Mode=OneWay, FallbackValue=Collapsed}">
+        Visibility="{x:Bind helpers:XamlHelpers.ShowBoth(Browser.IsDetailsView, Browser.IsItemsPage), Mode=OneWay, FallbackValue=Collapsed}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" MinWidth="160" />
           <ColumnDefinition Width="150" />
@@ -295,7 +326,207 @@
         </Button>
       </Grid>
 
-      <Grid x:Name="ItemsHost" Grid.Row="3">
+      <!-- ================= Duplicate finder ================= -->
+      <Grid
+        x:Name="DuplicatesHost"
+        Grid.Row="2"
+        Grid.RowSpan="2"
+        RowSpacing="8"
+        Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsDuplicatesPage), Mode=OneWay, FallbackValue=Collapsed}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Padding="20,0" Spacing="6">
+          <TextBlock Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind Browser.Duplicates.StatusText, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" />
+          <ProgressBar
+            IsIndeterminate="{x:Bind Browser.Duplicates.IsProgressIndeterminate, Mode=OneWay, FallbackValue=True}"
+            Maximum="100"
+            Value="{x:Bind Browser.Duplicates.ProgressValue, Mode=OneWay, FallbackValue=0}"
+            Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.Duplicates.IsScanning), Mode=OneWay, FallbackValue=Collapsed}" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" Padding="16,0,20,0" ColumnSpacing="6" Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.Duplicates.HasGroups), Mode=OneWay, FallbackValue=Collapsed}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <DropDownButton Content="Select copies" ToolTipService.ToolTip="Check the copies to delete, keeping one per group">
+            <DropDownButton.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                <MenuFlyoutItem Command="{x:Bind Browser.Duplicates.KeepNewestCommand, Mode=OneWay}" Text="All but the newest copy" />
+                <MenuFlyoutItem Command="{x:Bind Browser.Duplicates.KeepOldestCommand, Mode=OneWay}" Text="All but the oldest copy" />
+                <MenuFlyoutItem Command="{x:Bind Browser.Duplicates.KeepShortestPathCommand, Mode=OneWay}" Text="All but the copy with the shortest path" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Command="{x:Bind Browser.Duplicates.ClearChecksCommand, Mode=OneWay}" Text="Clear selection" />
+              </MenuFlyout>
+            </DropDownButton.Flyout>
+          </DropDownButton>
+          <TextBlock Grid.Column="1" Margin="6,0" VerticalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind Browser.Duplicates.SelectionText, Mode=OneWay, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+          <Button
+            Grid.Column="2"
+            ToolTipService.ToolTip="Checked copies go to the Recycle Bin; one copy of each file always stays"
+            Click="DeleteDuplicates_Click"
+            IsEnabled="{x:Bind Browser.Duplicates.HasChecked, Mode=OneWay, FallbackValue=False}"
+            Style="{StaticResource AccentButtonStyle}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <FontIcon FontSize="14" Glyph="&#xE74D;" />
+              <TextBlock Text="Recycle" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <ListView
+          Grid.Row="2"
+          Padding="12,0,12,12"
+          IsItemClickEnabled="False"
+          ItemsSource="{x:Bind Browser.Duplicates.Groups, Mode=OneWay}"
+          SelectionMode="None">
+          <ListView.ItemContainerStyle>
+            <Style TargetType="ListViewItem">
+              <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+              <Setter Property="Padding" Value="4" />
+            </Style>
+          </ListView.ItemContainerStyle>
+          <ListView.ItemTemplate>
+            <DataTemplate x:DataType="vm:DuplicateGroupViewModel">
+              <Border
+                Padding="12,10"
+                Background="{ThemeResource NexusRaisedBrush}"
+                BorderBrush="{ThemeResource NexusBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource NexusControlCornerRadius}">
+                <StackPanel Spacing="6">
+                  <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon FontSize="18" Foreground="{ThemeResource NexusAccentBrush}" Glyph="{x:Bind Glyph}" />
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Style="{StaticResource NexusBodyStrongTextStyle}" Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind DetailText, Mode=OneWay}" />
+                    </StackPanel>
+                  </Grid>
+                  <ItemsControl ItemsSource="{x:Bind Files}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:DuplicateFileViewModel">
+                        <Grid ColumnSpacing="8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <CheckBox MinWidth="0" IsChecked="{x:Bind IsChecked, Mode=TwoWay}" AutomationProperties.Name="{x:Bind FullPath}" />
+                          <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind FolderText}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FullPath}" />
+                          <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind DateText}" />
+                          <Button Grid.Column="3" Click="RevealPath_Click" Style="{StaticResource NexusIconButtonStyle}" Tag="{x:Bind FullPath}" ToolTipService.ToolTip="Show in Windows Explorer">
+                            <FontIcon FontSize="12" Glyph="&#xE838;" />
+                          </Button>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+
+        <StackPanel
+          Grid.Row="2"
+          HorizontalAlignment="Center"
+          VerticalAlignment="Center"
+          Spacing="8"
+          Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.Duplicates.ShowNoDuplicates), Mode=OneWay, FallbackValue=Collapsed}">
+          <FontIcon FontSize="36" Foreground="{ThemeResource NexusLiveBrush}" Glyph="&#xE73E;" />
+          <TextBlock HorizontalAlignment="Center" Style="{StaticResource NexusSubtitleTextStyle}" Text="No duplicates" />
+          <TextBlock MaxWidth="360" HorizontalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="Files are compared by content (SHA-256), not by name. Empty files and online-only cloud files are skipped." TextAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+
+      <!-- ================= Storage analyzer ================= -->
+      <Grid
+        x:Name="StorageHost"
+        Grid.Row="2"
+        Grid.RowSpan="2"
+        RowSpacing="8"
+        Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsStoragePage), Mode=OneWay, FallbackValue=Collapsed}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Padding="20,0" Spacing="4">
+          <TextBlock Style="{StaticResource NexusTitleTextStyle}" Text="{x:Bind Browser.Storage.TotalText, Mode=OneWay, FallbackValue=''}" />
+          <TextBlock Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind Browser.Storage.StatusText, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" />
+          <ProgressBar IsIndeterminate="True" Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.Storage.IsScanning), Mode=OneWay, FallbackValue=Collapsed}" />
+        </StackPanel>
+
+        <!-- Space by file type -->
+        <ItemsControl Grid.Row="1" Padding="20,0" ItemsSource="{x:Bind Browser.Storage.Categories, Mode=OneWay}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <VariableSizedWrapGrid ItemWidth="150" Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:StorageCategoryViewModel">
+              <Grid Margin="0,0,8,8" Padding="10,8" Background="{ThemeResource NexusRaisedBrush}" ColumnSpacing="8" CornerRadius="{StaticResource NexusControlCornerRadius}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon VerticalAlignment="Top" FontSize="14" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
+                <StackPanel Grid.Column="1">
+                  <TextBlock Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind Name}" />
+                  <TextBlock Style="{StaticResource NexusBodyStrongTextStyle}" Text="{x:Bind SizeText}" />
+                  <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind DetailText}" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <ListView
+          x:Name="StorageRows"
+          Grid.Row="2"
+          Padding="12,0,12,12"
+          DoubleTapped="StorageRows_DoubleTapped"
+          ItemContainerStyle="{StaticResource NexusRowItemStyle}"
+          ItemsSource="{x:Bind Browser.Storage.Rows, Mode=OneWay}"
+          SelectionMode="Single">
+          <ListView.ItemTemplate>
+            <DataTemplate x:DataType="vm:StorageRowViewModel">
+              <Grid Height="44" Padding="4,0" ColumnSpacing="10" ToolTipService.ToolTip="{x:Bind FullPath}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" MinWidth="120" />
+                  <ColumnDefinition Width="2*" />
+                  <ColumnDefinition Width="80" />
+                  <ColumnDefinition Width="56" />
+                </Grid.ColumnDefinitions>
+                <FontIcon FontSize="16" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind DetailText}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <ProgressBar Grid.Column="2" VerticalAlignment="Center" Maximum="1" Minimum="0" Value="{x:Bind BarFraction, Mode=OneWay}" />
+                <TextBlock Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource NexusBodyStrongTextStyle}" Text="{x:Bind SizeText}" TextAlignment="Right" />
+                <TextBlock Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind ShareText, Mode=OneWay}" TextAlignment="Right" />
+              </Grid>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+      </Grid>
+
+      <Grid x:Name="ItemsHost" Grid.Row="3" Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsItemsPage), Mode=OneWay, FallbackValue=Collapsed}">
         <GridView
           x:Name="GridItems"
           AllowDrop="True"

@@ -335,6 +335,9 @@ public sealed partial class InspectorViewModel : ObservableObject
             LocationKind.Favorites => "Pinned locations",
             LocationKind.Drive => "Drive",
             LocationKind.KnownFolder => "Library folder",
+            LocationKind.Search => "Search results",
+            LocationKind.Duplicates => "Duplicate finder",
+            LocationKind.Storage => "Storage analyzer",
             _ => "File folder",
         };
         Glyph = location.Glyph;
@@ -343,7 +346,12 @@ public sealed partial class InspectorViewModel : ObservableObject
         IsSample = browser.IsSampleData;
         IsLive = !browser.IsSampleData;
 
-        if (location.Kind != LocationKind.Home)
+        if (location.Kind is LocationKind.Search)
+        {
+            Add("Search for", location.Query);
+            Add("Results", items.Count.ToString("N0"));
+        }
+        else if (location.Kind is not (LocationKind.Home or LocationKind.Duplicates or LocationKind.Storage))
         {
             Add("Items", items.Count.ToString("N0"));
             if (!location.IsVirtual)
@@ -354,7 +362,7 @@ public sealed partial class InspectorViewModel : ObservableObject
             }
         }
 
-        Add("Path", location.Path);
+        Add(location.IsToolPage ? "Folder" : "Path", location.Path);
         Add("Data source", browser.IsSampleData ? "Sample data (not on disk)" : "Live (read from this PC)");
     }
 

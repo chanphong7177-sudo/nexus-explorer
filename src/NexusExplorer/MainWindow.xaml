@@ -290,11 +290,12 @@
           Grid.Column="2"
           Width="280"
           VerticalAlignment="Center"
-          PlaceholderText="Filter this folder"
+          PlaceholderText="Filter · Enter searches subfolders"
           QueryIcon="Find"
+          QuerySubmitted="SearchBox_QuerySubmitted"
           Text="{x:Bind ViewModel.ActivePane.SearchText, Mode=OneWay, FallbackValue=''}"
           TextChanged="SearchBox_TextChanged"
-          ToolTipService.ToolTip="Filters names in the current folder (Ctrl+F). Advanced search arrives in Milestone 5." />
+          ToolTipService.ToolTip="Typing filters this folder. Enter searches it and all subfolders (Ctrl+F). Filters: kind:image  ext:pdf  size:&gt;10mb  modified:week  content:&quot;text&quot;" />
 
         <!-- View mode segmented control -->
         <Border

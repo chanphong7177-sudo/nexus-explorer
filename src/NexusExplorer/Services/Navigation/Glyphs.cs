@@ -18,4 +18,7 @@ public static class Glyphs
     public const string RemovableDrive = "";
     public const string NetworkDrive = "";
     public const string OpticalDrive = "";
+    public const string Search = "";
+    public const string Duplicates = "";
+    public const string Storage = "";
 }

@@ -135,11 +135,49 @@ preview pane on the right, thumbnails in grid view, and dual panes in one tab.
   resize. Context menu: *Open in other pane*, *Copy to "…"*, *Move to "…"*. Drag and drop between
   panes works too. Each tab remembers its second pane across restarts.
 
-## Placeholders (disabled and labelled in the UI)
+## Search, duplicates, storage and batch rename (Milestone 5)
 
-| Feature | Milestone |
-| --- | --- |
-| Advanced search | M5 |
+- **Search** (`Ctrl+F`). Typing in the search box filters the folder on screen as before. Press
+  **Enter** to search the folder and every subfolder. Results stream in while the search runs
+  (capped at 10,000), open as a page with back/forward, and work like a folder: sort, preview,
+  copy, delete, rename, *Open file location*. Filters can be combined with name words:
+
+  | Filter | Examples |
+  | --- | --- |
+  | name words (all must match) | `invoice 2026`, `"annual report"`, `IMG_*.jpg`, `*.pdf` |
+  | `ext:` / `type:` | `ext:pdf`, `ext:jpg,png` |
+  | `kind:` | `kind:image`, `video`, `audio`, `document`, `spreadsheet`, `presentation`, `pdf`, `archive`, `code`, `text`, `app`, `folder`, `file` |
+  | `size:` | `size:>10mb`, `size:<100kb`, `size:1mb..5mb`, `size:empty` |
+  | `modified:` / `date:` | `modified:today`, `yesterday`, `week`, `month`, `year`, `modified:>2026-01-01`, `modified:2026-03-01..2026-03-31` |
+  | `content:` | `content:"TODO"` (text and code files up to 4 MB; not Office or PDF) |
+
+  A filter that can't be read is shown as a warning under the title instead of being ignored
+  silently. Hidden and system folders are skipped unless *Show hidden items* is on; junctions are
+  never followed; OneDrive online-only files are matched by name but never downloaded.
+- **Find duplicates** (right-click a folder, or empty space, then *Find duplicates*). Files are
+  compared by content in three passes: same size, then a hash of the first and last 64 KB, then a
+  full SHA-256 for big files that still match. Most files are ruled out without being read. Groups
+  are sorted by space you would get back. *Select copies* checks all but the newest, oldest or
+  shortest-path copy; *Recycle* sends the checked copies to the Recycle Bin after a confirmation.
+  It refuses to delete every copy of a file. Empty files and cloud placeholders are skipped.
+- **Analyze storage** (same menus). Every item in the folder with its total size, a bar and its
+  share, biggest first, filling in while folders are measured. Totals by file type on top.
+  Double-click a folder to drill into it, or a file to open its folder with it selected. Sizes are
+  file sizes, not space on disk; junctions are not followed, so nothing is counted twice.
+- **Batch rename** (select items, right-click, *Batch rename…*). One dialog with a live preview of
+  every new name:
+  - New name template: `{name}`, `{n}` / `{n:000}` (counter), `{date}` / `{date:yyyy-MM-dd}`
+    (date modified), `{ext}`, `{parent}`.
+  - Find and replace (plain text or regular expression, match case), letter case, start number,
+    and whether extensions change too.
+  - Invalid names, reserved names, two items with the same new name and names already taken are
+    shown per line, and *Rename* stays disabled until they are fixed.
+  - Swaps and chains (`a→b`, `b→c`) work: items are moved to temporary names first. If any rename
+    fails, everything already renamed is moved back.
+
+## Placeholders
+
+Nothing is shown as "coming later" in this milestone. Packaging and an installer are Milestone 6.
 
 ## Keyboard shortcuts
 

@@ -69,7 +69,7 @@ public sealed class PhysicalFolderContentProvider(
                 }
 
                 items.Add(entry is DirectoryInfo folder
-                    ? CreateFolder(folder, attributes, isHidden)
+                    ? CreateFolder(folder, attributes, isHidden, navigation)
                     : CreateFile((FileInfo)entry, attributes, isHidden));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -87,7 +87,8 @@ public sealed class PhysicalFolderContentProvider(
         return new FolderListing(items, IsSample: false);
     }
 
-    private FileItem CreateFolder(DirectoryInfo folder, FileAttributes attributes, bool isHidden) => new()
+    /// <summary>Maps a folder to a <see cref="FileItem"/> (also used by search and the storage analyzer).</summary>
+    public static FileItem CreateFolder(DirectoryInfo folder, FileAttributes attributes, bool isHidden, INavigationService navigation) => new()
     {
         Name = folder.Name,
         FullPath = folder.FullName,
@@ -101,7 +102,8 @@ public sealed class PhysicalFolderContentProvider(
         Target = navigation.FromPath(folder.FullName),
     };
 
-    private static FileItem CreateFile(FileInfo file, FileAttributes attributes, bool isHidden)
+    /// <summary>Maps a file to a <see cref="FileItem"/> (also used by search and the duplicate finder).</summary>
+    public static FileItem CreateFile(FileInfo file, FileAttributes attributes, bool isHidden)
     {
         var extension = file.Extension;
         var (category, typeName) = FileTypeRegistry.Describe(extension);

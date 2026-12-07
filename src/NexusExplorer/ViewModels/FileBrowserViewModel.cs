@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.UI.Dispatching;
 
 namespace NexusExplorer.ViewModels;
@@ -15,6 +16,10 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     private readonly IAppLogger _log;
     private readonly IFileOperationService _operations;
     private readonly IFileClipboardService _clipboard;
+    private readonly ISettingsService _settings;
+    private readonly ISearchService _search;
+    private readonly IDuplicateFinder _duplicateFinder;
+    private readonly IStorageAnalyzer _storageAnalyzer;
     private readonly NavigationHistory _history = new();
 
     private List<FileItemViewModel> _allItems = [];
@@ -39,8 +44,15 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         ISettingsService settings,
         IFileOperationService operations,
         IFileClipboardService clipboard,
+        ISearchService search,
+        IDuplicateFinder duplicateFinder,
+        IStorageAnalyzer storageAnalyzer,
         IAppLogger log)
     {
+        _settings = settings;
+        _search = search;
+        _duplicateFinder = duplicateFinder;
+        _storageAnalyzer = storageAnalyzer;
         _operations = operations;
         _clipboard = clipboard;
         _fileSystem = fileSystem;
@@ -82,7 +94,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     public IReadOnlyList<FileItemViewModel> AllItems => _allItems;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title), nameof(Glyph), nameof(LocationPath), nameof(IsHome), nameof(IsBrowsing), nameof(IsLivePage), nameof(DateColumnHeader))]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(Glyph), nameof(LocationPath), nameof(IsHome), nameof(IsBrowsing), nameof(IsLivePage), nameof(DateColumnHeader),
+        nameof(IsSearchPage), nameof(IsDuplicatesPage), nameof(IsStoragePage), nameof(IsItemsPage))]
     public partial Location CurrentLocation { get; set; }
 
     [ObservableProperty]
@@ -126,7 +139,34 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     public bool IsBrowsing => !IsHome;
 
     /// <summary>True for pages built from real data (This PC, Recent, Favorites).</summary>
-    public bool IsLivePage => CurrentLocation.IsVirtual && !IsHome;
+    public bool IsLivePage => CurrentLocation.IsVirtual && !IsHome && !CurrentLocation.IsToolPage;
+
+    public bool IsSearchPage => CurrentLocation.Kind == LocationKind.Search;
+    public bool IsDuplicatesPage => CurrentLocation.Kind == LocationKind.Duplicates;
+    public bool IsStoragePage => CurrentLocation.Kind == LocationKind.Storage;
+
+    /// <summary>True when the page shows the normal item list (folders, This PC, search results...).</summary>
+    public bool IsItemsPage => !IsHome && !IsDuplicatesPage && !IsStoragePage;
+
+    /// <summary>True while a recursive search is still walking folders.</summary>
+    [ObservableProperty]
+    public partial bool IsSearching { get; set; }
+
+    /// <summary>Progress or summary line of the search page ("1,204 results in 3,512 folders").</summary>
+    [ObservableProperty]
+    public partial string? SearchStatusText { get; set; }
+
+    /// <summary>Filters in the search text that were not understood, or null.</summary>
+    [ObservableProperty]
+    public partial string? SearchWarningText { get; set; }
+
+    /// <summary>State of the duplicate finder page; created when that page is opened.</summary>
+    [ObservableProperty]
+    public partial DuplicatesViewModel? Duplicates { get; set; }
+
+    /// <summary>State of the storage analyzer page; created when that page is opened.</summary>
+    [ObservableProperty]
+    public partial StorageViewModel? Storage { get; set; }
     public bool IsFiltering => !string.IsNullOrWhiteSpace(SearchText);
 
     public bool IsGridView => ViewMode == ViewMode.Grid;
@@ -172,6 +212,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         ? "No matches"
         : CurrentLocation.Kind switch
         {
+            LocationKind.Search => IsSearching ? "Searching…" : "No results",
             LocationKind.Favorites => "No favorites yet",
             LocationKind.Recent => "Nothing visited yet",
             _ => "This folder is empty",
@@ -183,6 +224,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         {
             LocationKind.Favorites => "Right-click a library or drive and choose “Add to Favorites”.",
             LocationKind.Recent => "Libraries and drives you open appear here.",
+            LocationKind.Search => IsSearching ? string.Empty : $"Nothing under “{Path.GetFileName(Path.TrimEndingDirectorySeparator(CurrentLocation.Path ?? string.Empty))}” matches “{CurrentLocation.Query}”. Check the spelling, or try fewer filters.",
             _ => string.Empty,
         };
 
@@ -346,6 +388,16 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
 
         ErrorMessage = null;
         IsLoading = !silent;
+        IsSearching = false;
+        SearchStatusText = null;
+        SearchWarningText = null;
+        if (changedLocation || !location.IsToolPage)
+        {
+            Duplicates?.Cancel();
+            Storage?.Cancel();
+            Duplicates = null;
+            Storage = null;
+        }
 
         try
         {
@@ -369,6 +421,19 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
                         .Select(f => FileItemViewModel.FromLocation(f.Location, f.Timestamp, f.Location.Path))
                         .ToList();
                     break;
+                case LocationKind.Search:
+                    items = await RunSearchAsync(location, token);
+                    break;
+                case LocationKind.Duplicates:
+                    items = [];
+                    Duplicates ??= new DuplicatesViewModel(location.Path!, _duplicateFinder, _operations, _notifications, _settings, _log);
+                    _ = Duplicates.ScanAsync();
+                    break;
+                case LocationKind.Storage:
+                    items = [];
+                    Storage ??= new StorageViewModel(location.Path!, _storageAnalyzer, _settings);
+                    _ = Storage.ScanAsync();
+                    break;
                 default:
                     var listing = await _fileSystem.GetFolderContentsAsync(location, token);
                     items = listing.Items;
@@ -381,7 +446,12 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            _allItems = items.Select(i => new FileItemViewModel(i)).ToList();
+            // Search results were already turned into view models while they streamed in.
+            if (location.Kind != LocationKind.Search)
+            {
+                _allItems = items.Select(i => new FileItemViewModel(i)).ToList();
+            }
+
             IsSampleData = sample;
             UpdateSelection(keepSelection is null ? [] : _allItems.Where(i => keepSelection.Contains(i.Model.FullPath)));
             ApplyView();
@@ -416,6 +486,161 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         if (!silent)
         {
             Navigated?.Invoke(this, location);
+        }
+    }
+
+    /// <summary>
+    /// Runs the recursive search of a search page. Results stream into <see cref="Items"/> while the
+    /// walk goes on; the method returns once it finishes and the caller sorts the final list.
+    /// </summary>
+    private async Task<IReadOnlyList<FileItem>> RunSearchAsync(Location location, CancellationToken token)
+    {
+        _allItems = [];
+        Items.Clear();
+        IsEmpty = false;
+        IsSampleData = false;
+
+        var query = SearchQuery.Parse(location.Query ?? string.Empty);
+        SearchWarningText = query.Warnings.Count > 0 ? string.Join("  ·  ", query.Warnings) : null;
+        if (query.IsEmpty || location.Path is not { } root)
+        {
+            SearchStatusText = "Type a name or a filter such as kind:image, size:>10mb or modified:week, then press Enter.";
+            return [];
+        }
+
+        IsSearching = true;
+        SearchStatusText = "Searching…";
+        OnPropertyChanged(nameof(EmptyTitle));
+
+        // Batches arrive on a worker thread. They are queued and drained on the UI thread, at most one
+        // drain pending at a time, so a burst of matches costs one UI update instead of dozens.
+        var pending = new ConcurrentQueue<IReadOnlyList<FileItem>>();
+        var drainQueued = 0;
+        var term = SearchText.Trim();
+
+        void Drain()
+        {
+            Interlocked.Exchange(ref drainQueued, 0);
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            while (pending.TryDequeue(out var batch))
+            {
+                foreach (var item in batch)
+                {
+                    var vm = new FileItemViewModel(item);
+                    _allItems.Add(vm);
+                    if (term.Length == 0 || vm.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase))
+                    {
+                        Items.Add(vm);
+                    }
+                }
+            }
+
+            SearchStatusText = $"Searching…  {Format.Count(_allItems.Count, "result")} so far";
+            OnPropertyChanged(nameof(ItemCountText));
+        }
+
+        try
+        {
+            var summary = await _search.SearchAsync(root, query, _settings.Current.ShowHiddenItems, batch =>
+            {
+                pending.Enqueue(batch);
+                if (Interlocked.Exchange(ref drainQueued, 1) == 0)
+                {
+                    _dispatcher.TryEnqueue(Drain);
+                }
+            }, token);
+
+            token.ThrowIfCancellationRequested();
+            Drain();
+
+            var text = $"{Format.Count(summary.Matches, "result")} in {Format.Count(summary.FoldersScanned, "folder")}  ·  {summary.Elapsed.TotalSeconds:0.0} s";
+            if (summary.HitLimit)
+            {
+                text += $"  ·  stopped at {_search.MaxResults:N0}, narrow the search to see the rest";
+            }
+
+            SearchStatusText = text;
+            _log.Info($"Search “{location.Query}” in {root}: {summary.Matches} matches, {summary.FoldersScanned} folders, {summary.Elapsed.TotalMilliseconds:0} ms.");
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+            {
+                IsSearching = false;
+            }
+        }
+
+        return [];
+    }
+
+    /// <summary>Opens a recursive search for <paramref name="text"/> under the current folder (or the folder being searched).</summary>
+    public void SearchHere(string text)
+    {
+        var scope = CurrentLocation.IsToolPage && CurrentLocation.Path is { } toolPath
+            ? _navigation.FromPath(toolPath)
+            : CurrentLocation;
+        if (scope.Path is null || string.IsNullOrWhiteSpace(text))
+        {
+            _notifications.Show("Open a folder to search", "Search looks inside the folder on screen and all its subfolders.", NotificationSeverity.Informational);
+            return;
+        }
+
+        _ = NavigateAsync(_navigation.Search(scope.Path, text.Trim()));
+    }
+
+    /// <summary>Opens the duplicate finder or storage analyzer for the folder on screen (or <paramref name="folder"/>).</summary>
+    public void OpenTool(LocationKind kind, FileItemViewModel? folder = null)
+    {
+        var scope = folder?.Model.Target ?? (CurrentLocation.IsToolPage && CurrentLocation.Path is { } toolPath ? _navigation.FromPath(toolPath) : CurrentLocation);
+        if (scope.Path is null)
+        {
+            _notifications.Show("Open a folder first", "This tool works on a folder or a drive.", NotificationSeverity.Informational);
+            return;
+        }
+
+        _ = NavigateAsync(kind == LocationKind.Duplicates ? _navigation.Duplicates(scope.Path) : _navigation.Storage(scope.Path));
+    }
+
+    /// <summary>Storage analyzer: a folder row drills down into its own analysis, a file row opens its folder with the file selected.</summary>
+    public void OpenStorageRow(StorageRowViewModel? row)
+    {
+        if (row is null)
+        {
+            return;
+        }
+
+        if (row.IsFolder)
+        {
+            _ = NavigateAsync(_navigation.Storage(row.FullPath));
+        }
+        else if (Path.GetDirectoryName(row.FullPath) is { } folder)
+        {
+            _pendingSelection = new HashSet<string>([row.FullPath], StringComparer.OrdinalIgnoreCase);
+            _ = NavigateAsync(_navigation.FromPath(folder));
+        }
+    }
+
+    /// <summary>Search results: opens the folder that contains <paramref name="item"/>, with the item selected.</summary>
+    public void OpenContainingFolder(FileItemViewModel item)
+    {
+        if (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(item.Model.FullPath)) is { } folder)
+        {
+            _pendingSelection = new HashSet<string>([item.Model.FullPath], StringComparer.OrdinalIgnoreCase);
+            _ = NavigateAsync(_navigation.FromPath(folder));
+        }
+    }
+
+    /// <summary>Shows <paramref name="path"/> selected in Windows Explorer.</summary>
+    public async Task RevealPathAsync(string path)
+    {
+        var result = await _fileSystem.RevealInExplorerAsync(path, selectItem: true);
+        if (!result.Succeeded)
+        {
+            _notifications.Show("Couldn’t open Windows Explorer", result.Error ?? "Unknown error.", NotificationSeverity.Error);
         }
     }
 
@@ -459,7 +684,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         }
 
         // Virtual pages keep their natural order (libraries before drives, most recent first).
-        if (!CurrentLocation.IsVirtual)
+        // Search results are real files, so they sort like a folder.
+        if (!CurrentLocation.IsVirtual || IsSearchPage)
         {
             query = Sort(query);
         }
@@ -672,6 +898,22 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Reports the outcome and reloads right away (not waiting for the watcher), selecting new items.</summary>
+    /// <summary>Paths of the selected real items in the order they are shown (drives the batch rename counter).</summary>
+    public IReadOnlyList<string> SelectedPathsInViewOrder =>
+        Items.Where(i => _selection.Contains(i) && IsOperable(i)).Select(i => i.Model.FullPath).ToList();
+
+    /// <summary>Reports a finished batch rename and reloads with the renamed items selected.</summary>
+    public Task AfterBatchRenameAsync(BatchRenameResult result, IEnumerable<string> newPaths)
+    {
+        if (result.Renamed > 0)
+        {
+            _notifications.Show($"Renamed {Format.Count(result.Renamed, "item")}", "Use the same dialog again to change them back.", NotificationSeverity.Success);
+        }
+
+        var operation = new FileOperationResult(result.Error is null, result.Error);
+        return AfterOperationAsync(operation, "Batch rename didn’t finish", result.Renamed > 0 ? newPaths : null);
+    }
+
     private async Task AfterOperationAsync(FileOperationResult result, string failureTitle, IEnumerable<string>? select)
     {
         if (!result.Succeeded && !result.Cancelled)
@@ -679,7 +921,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
             _notifications.Show(failureTitle, result.Error ?? "Unknown error.", NotificationSeverity.Error);
         }
 
-        if (CurrentLocation.IsPhysical)
+        // Search results are re-run too, so deleted or renamed files don't linger in the list.
+        if (CurrentLocation.IsPhysical || IsSearchPage)
         {
             if (select is not null)
             {

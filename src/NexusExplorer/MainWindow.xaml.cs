@@ -222,6 +222,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (ViewModel.ActivePane is { } pane && !string.IsNullOrWhiteSpace(args.QueryText))
+        {
+            pane.SearchHere(args.QueryText);
+        }
+    }
+
     private void SyncSearchBox()
     {
         _syncingSearch = true;

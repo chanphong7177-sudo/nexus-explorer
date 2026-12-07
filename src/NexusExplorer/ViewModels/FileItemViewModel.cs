@@ -27,7 +27,10 @@ public sealed partial class FileItemViewModel(FileItem model) : ObservableObject
     public SolidColorBrush AccentBrush { get; } = FileVisuals.Brush(model.Category);
     public SolidColorBrush TintBrush { get; } = FileVisuals.TintBrush(model.Category);
 
-    public string TypeText => Model.TypeName;
+    /// <summary>Type column; search results add the folder they were found in.</summary>
+    public string TypeText => Model.ContainingFolder is { } folder
+        ? $"{Model.TypeName}  ·  {System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(folder))}"
+        : Model.TypeName;
     public string DateText => Format.Date(Model.DateModified);
 
     /// <summary>Size column in details view: files and drives only.</summary>

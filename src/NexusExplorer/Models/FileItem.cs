@@ -65,5 +65,8 @@ public sealed class FileItem
     /// <summary>Extra context such as file system format or "Visited 4 times".</summary>
     public string? Note { get; init; }
 
+    /// <summary>The folder that holds the item, set for search results (which mix many folders).</summary>
+    public string? ContainingFolder { get; init; }
+
     public bool IsContainer => Kind != FileItemKind.File;
 }

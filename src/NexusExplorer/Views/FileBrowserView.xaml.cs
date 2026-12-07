@@ -439,6 +439,37 @@ public sealed partial class FileBrowserView : UserControl
     private void Menu_Cut(object sender, RoutedEventArgs e) => _ = Browser?.CopySelectionAsync(cut: true);
     private void Menu_Copy(object sender, RoutedEventArgs e) => _ = Browser?.CopySelectionAsync(cut: false);
     private void Menu_Rename(object sender, RoutedEventArgs e) => Browser?.RequestRename(_contextItem);
+
+    private async void Menu_BatchRename(object sender, RoutedEventArgs e)
+    {
+        if (Browser is not { } browser || browser.SelectedPathsInViewOrder is not { Count: > 0 } paths)
+        {
+            return;
+        }
+
+        var log = (NexusExplorer.Services.IAppLogger)((App)Application.Current).Services.GetService(typeof(NexusExplorer.Services.IAppLogger))!;
+        var model = new BatchRenameViewModel(paths, log);
+        if (await BatchRenamePanel.ShowAsync(XamlRoot, model) is { } result)
+        {
+            await browser.AfterBatchRenameAsync(result, model.NewPaths);
+        }
+    }
+
+    private void Menu_FindDuplicates(object sender, RoutedEventArgs e) => Browser?.OpenTool(LocationKind.Duplicates, _contextItem);
+
+    private void Menu_AnalyzeStorage(object sender, RoutedEventArgs e) => Browser?.OpenTool(LocationKind.Storage, _contextItem);
+
+    private void Menu_OpenLocation(object sender, RoutedEventArgs e)
+    {
+        if (_contextItem is { } item && Browser is { } browser)
+        {
+            browser.OpenContainingFolder(item);
+        }
+    }
+
+    private void Bg_FindDuplicates(object sender, RoutedEventArgs e) => Browser?.OpenTool(LocationKind.Duplicates);
+
+    private void Bg_AnalyzeStorage(object sender, RoutedEventArgs e) => Browser?.OpenTool(LocationKind.Storage);
     private void Menu_Delete(object sender, RoutedEventArgs e) => _ = DeleteSelectionAsync(permanent: false);
     private void Menu_DeletePermanently(object sender, RoutedEventArgs e) => _ = DeleteSelectionAsync(permanent: true);
     private void Bg_Paste(object sender, RoutedEventArgs e) => _ = Browser?.PasteAsync();
@@ -503,6 +534,15 @@ public sealed partial class FileBrowserView : UserControl
             CopyToOtherPaneMenuItem.Text = $"Copy to “{name}”";
             MoveToOtherPaneMenuItem.Text = $"Move to “{name}”";
         }
+
+        // Milestone 5 tools.
+        var selectedOperable = Browser.SelectedItems.Count(FileBrowserViewModel.IsOperable);
+        BatchRenameMenuItem.Visibility = showOperations ? Visibility.Visible : Visibility.Collapsed;
+        BatchRenameMenuItem.Text = selectedOperable > 1 ? $"Batch rename {selectedOperable} items…" : "Batch rename…";
+        var folderTool = target_ is { Path: not null } && !_contextItem.IsSample;
+        FindDuplicatesMenuItem.Visibility = folderTool ? Visibility.Visible : Visibility.Collapsed;
+        AnalyzeStorageMenuItem.Visibility = folderTool ? Visibility.Visible : Visibility.Collapsed;
+        OpenLocationMenuItem.Visibility = _contextItem.Model.ContainingFolder is not null ? Visibility.Visible : Visibility.Collapsed;
 
         CopyPathMenuItem.IsEnabled = !_contextItem.IsSample;
         RevealMenuItem.Visibility = showOperations && !_contextItem.IsSample ? Visibility.Visible : Visibility.Collapsed;
@@ -587,7 +627,11 @@ public sealed partial class FileBrowserView : UserControl
         BgGridItem.IsChecked = Browser.IsGridView;
         BgListItem.IsChecked = Browser.IsListView;
         BgDetailsItem.IsChecked = Browser.IsDetailsView;
-        SortSubMenu.IsEnabled = !Browser.CurrentLocation.IsVirtual;
+        SortSubMenu.IsEnabled = !Browser.CurrentLocation.IsVirtual || Browser.IsSearchPage;
+        var hasFolder = Browser.CurrentLocation.Path is not null;
+        BgToolsSeparator.Visibility = hasFolder ? Visibility.Visible : Visibility.Collapsed;
+        BgFindDuplicatesItem.Visibility = hasFolder ? Visibility.Visible : Visibility.Collapsed;
+        BgAnalyzeStorageItem.Visibility = hasFolder ? Visibility.Visible : Visibility.Collapsed;
         SortNameItem.IsChecked = Browser.SortField == SortField.Name;
         SortDateItem.IsChecked = Browser.SortField == SortField.DateModified;
         SortTypeItem.IsChecked = Browser.SortField == SortField.Type;
@@ -646,4 +690,42 @@ public sealed partial class FileBrowserView : UserControl
     private void Header_Date(object sender, RoutedEventArgs e) => Browser?.SortBy(SortField.DateModified);
     private void Header_Type(object sender, RoutedEventArgs e) => Browser?.SortBy(SortField.Type);
     private void Header_Size(object sender, RoutedEventArgs e) => Browser?.SortBy(SortField.Size);
+
+    // ----- Tool pages (Milestone 5) -------------------------------------------------------
+
+    private async void DeleteDuplicates_Click(object sender, RoutedEventArgs e)
+    {
+        if (Browser?.Duplicates is not { } duplicates || !duplicates.HasChecked || duplicates.IsDeleting)
+        {
+            return;
+        }
+
+        var files = duplicates.CheckedFiles;
+        var confirmed = await Dialogs.ConfirmAsync(
+            XamlRoot,
+            "Move duplicates to the Recycle Bin?",
+            $"{Format.Count(files.Count, "copy", "copies")} ({Format.Bytes(files.Sum(f => f.Group.SizeBytes))}) will go to the Recycle Bin. At least one copy of every file stays where it is.",
+            "Move to Recycle Bin");
+        if (confirmed)
+        {
+            await duplicates.DeleteCheckedAsync();
+        }
+    }
+
+    private void RevealPath_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is string path && Browser is { } browser)
+        {
+            _ = browser.RevealPathAsync(path);
+        }
+    }
+
+    private void StorageRows_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is StorageRowViewModel row)
+        {
+            Browser?.OpenStorageRow(row);
+            e.Handled = true;
+        }
+    }
 }

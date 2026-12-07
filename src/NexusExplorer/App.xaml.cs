@@ -59,6 +59,9 @@ public partial class App : Application
         services.AddSingleton<IFileClipboardService, FileClipboardService>();
         services.AddSingleton<IThumbnailService, ThumbnailService>();
         services.AddSingleton<IPreviewService, PreviewService>();
+        services.AddSingleton<ISearchService, SearchService>();
+        services.AddSingleton<IDuplicateFinder, DuplicateFinder>();
+        services.AddSingleton<IStorageAnalyzer, StorageAnalyzer>();
 
         // Data
         services.AddSingleton<IMetadataStore, SqliteMetadataStore>();
