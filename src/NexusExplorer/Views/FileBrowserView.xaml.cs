@@ -235,7 +235,7 @@ public sealed partial class FileBrowserView : UserControl
                 var confirmed = await Dialogs.ConfirmAsync(
                     XamlRoot,
                     "Delete permanently?",
-                    $"{what} will be deleted permanently. They will not go to the Recycle Bin and this can’t be undone.",
+                    $"{what} will be deleted permanently. {(paths.Count == 1 ? "It" : "They")} will not go to the Recycle Bin and this can’t be undone.",
                     "Delete permanently");
                 (((App)Application.Current).Services.GetService(typeof(NexusExplorer.Services.IAppLogger)) as NexusExplorer.Services.IAppLogger)?.Info($"Permanent delete confirmation: {(confirmed ? "confirmed" : "cancelled")}.");
                 if (!confirmed)

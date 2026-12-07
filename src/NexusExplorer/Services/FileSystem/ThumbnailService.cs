@@ -71,12 +71,27 @@ public sealed class ThumbnailService(IAppLogger log) : IThumbnailService
 
             // For files, an "Icon" thumbnail is only the generic type icon (no picture, no album art).
             // Callers already draw a matching glyph for that, so report "no thumbnail".
+            var bitmap = new BitmapImage();
             if (thumbnail is null || thumbnail.Size == 0 || (thumbnail.Type == ThumbnailType.Icon && item.Kind == FileItemKind.File))
             {
-                return null;
+                // The shell often has no cached picture yet for a file it has never shown (a photo
+                // just copied in, a folder Explorer never opened) and hands back the type icon.
+                // Images can still be decoded directly, at thumbnail size.
+                if (item.Category != FileCategory.Image || storageItem is not StorageFile file)
+                {
+                    return null;
+                }
+
+                log.Info($"Shell had no picture for {item.FullPath}; decoding it directly.");
+                using var stream = await file.OpenReadAsync();
+                cancellationToken.ThrowIfCancellationRequested();
+                bitmap.DecodePixelWidth = (int)size;
+                bitmap.DecodePixelType = DecodePixelType.Logical;
+                await bitmap.SetSourceAsync(stream);
+                Remember(key, bitmap);
+                return bitmap;
             }
 
-            var bitmap = new BitmapImage();
             await bitmap.SetSourceAsync(thumbnail);
             Remember(key, bitmap);
             return bitmap;
