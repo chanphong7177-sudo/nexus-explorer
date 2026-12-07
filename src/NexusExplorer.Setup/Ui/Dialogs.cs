@@ -14,7 +14,22 @@ internal static unsafe class Dialogs
 {
     public const int FirstCustomButtonId = 100;
 
-    public static DialogResult Show(DialogPage page) => ShowCore(page, TaskDialogInterop.Flags.None, null);
+    public static DialogResult Show(DialogPage page) =>
+        ShowCore(page, TaskDialogInterop.Flags.None, page.OnButtonClicked is null ? null : new ButtonState(page.OnButtonClicked));
+
+    /// <summary>Replaces the content text of an open dialog (the layout grows or shrinks to fit).</summary>
+    public static void SetContent(nint hwnd, string text) => SetText(hwnd, TDE_CONTENT, text);
+
+    /// <summary>Shows a warning on top of an open dialog.</summary>
+    public static void ShowWarningOver(nint owner, string instruction, string content) =>
+        ShowCore(new DialogPage
+        {
+            Icon = DialogIcon.Warning,
+            Instruction = instruction,
+            Content = content,
+            CommonButtons = TaskDialogInterop.CommonButtons.Close,
+            Owner = owner,
+        }, TaskDialogInterop.Flags.None, null);
 
     public static void ShowMessage(DialogIcon icon, string instruction, string content, string? expanded = null) =>
         Show(new DialogPage
@@ -50,7 +65,7 @@ internal static unsafe class Dialogs
         return new ProgressOutcome(false, error);
     }
 
-    private static DialogResult ShowCore(DialogPage page, TaskDialogInterop.Flags extraFlags, ProgressState? state)
+    private static DialogResult ShowCore(DialogPage page, TaskDialogInterop.Flags extraFlags, IDialogCallback? state)
     {
         using var strings = new NativeStrings();
         var buttons = stackalloc TASKDIALOG_BUTTON[Math.Max(1, page.Buttons.Count)];
@@ -72,6 +87,7 @@ internal static unsafe class Dialogs
         var config = new TASKDIALOGCONFIG
         {
             cbSize = (uint)sizeof(TASKDIALOGCONFIG),
+            hwndParent = page.Owner,
             dwCommonButtons = page.CommonButtons,
             pszWindowTitle = strings.Add(page.Title),
             pszMainInstruction = strings.Add(page.Instruction),
@@ -157,7 +173,7 @@ internal static unsafe class Dialogs
     {
         try
         {
-            if (data == 0 || GCHandle.FromIntPtr(data).Target is not ProgressState state)
+            if (data == 0 || GCHandle.FromIntPtr(data).Target is not IDialogCallback state)
             {
                 return S_OK;
             }
@@ -172,8 +188,28 @@ internal static unsafe class Dialogs
         }
     }
 
+    private interface IDialogCallback
+    {
+        int Handle(nint hwnd, uint notification, nuint wParam);
+    }
+
+    /// <summary>Lets a page react to its own buttons without closing (for example "Change folder...").</summary>
+    private sealed class ButtonState(Func<nint, int, bool> onClicked) : IDialogCallback
+    {
+        public int Handle(nint hwnd, uint notification, nuint wParam) =>
+            notification == TDN_BUTTON_CLICKED && onClicked(hwnd, (int)wParam) ? S_FALSE : S_OK;
+    }
+
+    private static void SetText(nint hwnd, nuint element, string text, bool update = false)
+    {
+        fixed (char* p = text)
+        {
+            Win32.SendMessage(hwnd, update ? TDM_UPDATE_ELEMENT_TEXT : TDM_SET_ELEMENT_TEXT, element, (nint)p);
+        }
+    }
+
     /// <summary>Runs the work and drives the progress dialog from its timer (about 5 times a second).</summary>
-    private sealed class ProgressState(DialogPage page, Action<IProgress<SetupProgress>, CancellationToken> work)
+    private sealed class ProgressState(DialogPage page, Action<IProgress<SetupProgress>, CancellationToken> work) : IDialogCallback
     {
         private readonly LatestProgress _progress = new();
         private readonly CancellationTokenSource _cancel = new();
@@ -253,14 +289,6 @@ internal static unsafe class Dialogs
             {
                 _lastCancelEnabled = cancelEnabled;
                 Win32.SendMessage(hwnd, TDM_ENABLE_BUTTON, IDCANCEL, cancelEnabled ? 1 : 0);
-            }
-        }
-
-        private static void SetText(nint hwnd, nuint element, string text, bool update = false)
-        {
-            fixed (char* p = text)
-            {
-                Win32.SendMessage(hwnd, update ? TDM_UPDATE_ELEMENT_TEXT : TDM_SET_ELEMENT_TEXT, element, (nint)p);
             }
         }
 

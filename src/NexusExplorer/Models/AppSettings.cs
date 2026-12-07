@@ -30,6 +30,13 @@ public sealed class AppSettings
     /// <summary>Start media previews automatically when a video or song is selected.</summary>
     public bool AutoPlayMediaPreview { get; set; }
 
+    // Updates
+    /// <summary>Download new versions from GitHub Releases and install them silently when NEXUS closes.</summary>
+    public bool AutoUpdate { get; set; } = true;
+
+    /// <summary>When GitHub was last asked for a new version (UTC).</summary>
+    public DateTimeOffset? LastUpdateCheck { get; set; }
+
     // Session
     public bool RestoreTabsOnLaunch { get; set; } = true;
     public List<TabItem> Tabs { get; set; } = [];

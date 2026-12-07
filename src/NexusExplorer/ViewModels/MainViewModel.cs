@@ -18,6 +18,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly INotificationService _notifications;
     private readonly IMetadataStore _store;
     private readonly IAppLogger _log;
+    private readonly IUpdateService _updates;
     private readonly DispatcherQueue _dispatcher;
     private readonly DispatcherQueueTimer _notificationTimer;
     private readonly Stack<TabItem> _closedTabs = new();
@@ -33,7 +34,8 @@ public sealed partial class MainViewModel : ObservableObject
         INotificationService notifications,
         IShortcutService shortcuts,
         IMetadataStore store,
-        IAppLogger log)
+        IAppLogger log,
+        IUpdateService updates)
     {
         _browserFactory = browserFactory;
         Sidebar = sidebar;
@@ -46,8 +48,15 @@ public sealed partial class MainViewModel : ObservableObject
         _notifications = notifications;
         _store = store;
         _log = log;
+        _updates = updates;
 
         _dispatcher = DispatcherQueue.GetForCurrentThread();
+        _updates.StatusChanged += (_, _) => _dispatcher.TryEnqueue(() =>
+        {
+            OnPropertyChanged(nameof(UpdateStatusText));
+            OnPropertyChanged(nameof(CanCheckForUpdates));
+            CheckForUpdatesCommand.NotifyCanExecuteChanged();
+        });
         _notificationTimer = _dispatcher.CreateTimer();
         _notificationTimer.Interval = TimeSpan.FromSeconds(5);
         _notificationTimer.IsRepeating = false;
@@ -106,8 +115,42 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string ThemeGlyph => _theme.EffectiveTheme == ElementTheme.Dark ? "" : "";
     public string ThemeToolTip => "Toggle light / dark theme (Ctrl+Shift+L)";
-    public string VersionText => "NEXUS Explorer 0.6.0  ·  Milestone 6";
+    public string VersionText { get; } =
+        $"NEXUS Explorer {typeof(MainViewModel).Assembly.GetName().Version?.ToString(3)}";
     public string DataFolderText => AppPaths.DataDirectory;
+
+    // ----- Updates ----------------------------------------------------------------------------
+
+    public string UpdateStatusText => _updates.StatusText;
+
+    public bool IsUpdateSupported => _updates.State != UpdateState.Unsupported;
+
+    public bool CanCheckForUpdates =>
+        _updates.State is not (UpdateState.Unsupported or UpdateState.Disabled or UpdateState.Checking or UpdateState.Downloading);
+
+    /// <summary>Download new versions in the background and install them when NEXUS closes.</summary>
+    public bool AutoUpdate
+    {
+        get => _settings.Current.AutoUpdate;
+        set
+        {
+            if (_settings.Current.AutoUpdate == value)
+            {
+                return;
+            }
+
+            _settings.Current.AutoUpdate = value;
+            _settings.Save();
+            _updates.OnSettingChanged();
+            OnPropertyChanged();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCheckForUpdates))]
+    private Task CheckForUpdatesAsync() => _updates.CheckAsync(force: true);
+
+    /// <summary>Called by the main window as it closes: hands a downloaded update to the installer.</summary>
+    public void OnAppClosing() => _updates.InstallPendingOnExit();
 
     public int ThemeIndex
     {

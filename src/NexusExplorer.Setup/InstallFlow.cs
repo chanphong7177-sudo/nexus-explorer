@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using NexusExplorer.Setup.Core;
+using NexusExplorer.Setup.Native;
 using NexusExplorer.Setup.Ui;
 using static NexusExplorer.Setup.Native.TaskDialogInterop;
 
@@ -10,6 +11,7 @@ internal static class InstallFlow
 {
     private const int InstallButton = Dialogs.FirstCustomButtonId;
     private const int RetryButton = Dialogs.FirstCustomButtonId + 1;
+    private const int ChangeFolderButton = Dialogs.FirstCustomButtonId + 2;
 
     public static int Run(SetupOptions options)
     {
@@ -26,7 +28,8 @@ internal static class InstallFlow
     {
         try
         {
-            var result = Installer.Install(new InstallRequest(directory, desktop), new LatestProgress(), CancellationToken.None);
+            var previous = InstalledProduct.Read()?.Location;
+            var result = Installer.Install(new InstallRequest(directory, desktop, previous), new LatestProgress(), CancellationToken.None);
             if (options.Launch)
             {
                 Launch(result.Directory);
@@ -46,9 +49,10 @@ internal static class InstallFlow
         }
     }
 
-    private static int RunInteractive(string directory, bool desktop, InstalledProduct? existing)
+    private static int RunInteractive(string initialDirectory, bool desktop, InstalledProduct? existing)
     {
         var size = Installer.PayloadSize();
+        var directory = initialDirectory;
 
         string instruction;
         if (existing is null)
@@ -64,14 +68,58 @@ internal static class InstallFlow
             instruction = $"Update {Product.Name} from {existing.Version ?? "an older version"} to {Product.Version}";
         }
 
+        string Describe(string folder)
+        {
+            var text =
+                $"{Product.Name} is installed for your Windows account only. It does not need administrator rights.\n\n" +
+                $"Folder:  {folder}\n" +
+                $"Space needed:  {Format.Size(size)}";
+            if (existing is not null && !SafePaths.SamePath(existing.Location, folder))
+            {
+                text += $"\n\nThe current copy in {existing.Location} is moved here.";
+            }
+
+            return text;
+        }
+
+        bool OnButton(nint hwnd, int button)
+        {
+            if (button != ChangeFolderButton)
+            {
+                return false;
+            }
+
+            var picked = FolderPicker.Pick(hwnd, $"Choose where to install {Product.Name}", directory);
+            if (picked is null)
+            {
+                return true;
+            }
+
+            try
+            {
+                var candidate = InstallFolders.Resolve(picked);
+                InstallFolders.Validate(candidate);
+                directory = candidate;
+                SetupLog.Write($"Install folder changed to {directory}");
+                Dialogs.SetContent(hwnd, Describe(directory));
+            }
+            catch (SetupException ex)
+            {
+                Dialogs.ShowWarningOver(hwnd, "Choose another folder", ex.Message);
+            }
+
+            return true;
+        }
+
         var confirm = Dialogs.Show(new DialogPage
         {
             Instruction = instruction,
-            Content =
-                $"{Product.Name} is installed for your Windows account only. It does not need administrator rights.\n\n" +
-                $"Folder:  {directory}\n" +
-                $"Space needed:  {Format.Size(size)}",
-            Buttons = [new DialogButton(InstallButton, existing is null ? "&Install" : "&Update")],
+            Content = Describe(directory),
+            Buttons =
+            [
+                new DialogButton(ChangeFolderButton, "&Change folder..."),
+                new DialogButton(InstallButton, existing is null ? "&Install" : "&Update"),
+            ],
             CommonButtons = CommonButtons.Cancel,
             DefaultButton = InstallButton,
             VerificationText = "Create a &desktop shortcut",
@@ -80,7 +128,8 @@ internal static class InstallFlow
                 ? "A Start menu shortcut is always created. Remove the app any time from Settings > Apps."
                 : "Your settings, favorites and history are kept.",
             FooterIcon = DialogIcon.Information,
-            Width = 280,
+            Width = 300,
+            OnButtonClicked = OnButton,
         });
 
         if (confirm.Button != InstallButton)
@@ -89,7 +138,7 @@ internal static class InstallFlow
             return ExitCodes.Cancelled;
         }
 
-        var request = new InstallRequest(directory, confirm.VerificationChecked);
+        var request = new InstallRequest(directory, confirm.VerificationChecked, existing?.Location);
         while (true)
         {
             InstallResult? result = null;

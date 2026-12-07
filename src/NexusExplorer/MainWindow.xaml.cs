@@ -153,6 +153,9 @@ public sealed partial class MainWindow : Window
         {
             _log.Warn("Session could not be saved on close.", ex);
         }
+
+        // Last: if a new version was downloaded, start its installer. It waits for this process to exit.
+        ViewModel.OnAppClosing();
     }
 
     // ----- Tabs -----------------------------------------------------------------------------

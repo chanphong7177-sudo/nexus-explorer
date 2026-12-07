@@ -31,6 +31,7 @@ public partial class App : Application
         {
             MainWindow = Services.GetRequiredService<MainWindow>();
             MainWindow.Activate();
+            StartUpdateCheck(log);
         }
         catch (Exception ex)
         {
@@ -38,6 +39,24 @@ public partial class App : Application
             log.Error("Main window could not be created.", ex);
             Exit();
         }
+    }
+
+    /// <summary>Checks GitHub for a new version a few seconds after start, so it never slows down opening.</summary>
+    private void StartUpdateCheck(IAppLogger log)
+    {
+        var updates = Services.GetRequiredService<IUpdateService>();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(8));
+                await updates.CheckAsync(force: false);
+            }
+            catch (Exception ex)
+            {
+                log.Warn("Background update check failed.", ex);
+            }
+        });
     }
 
     private static ServiceProvider ConfigureServices()
@@ -50,6 +69,7 @@ public partial class App : Application
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<IShortcutService, ShortcutService>();
+        services.AddSingleton<IUpdateService, UpdateService>();
 
         // Navigation + file system. Folder contents come from the real file system.
         services.AddSingleton<INavigationService, NavigationService>();

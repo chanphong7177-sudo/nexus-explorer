@@ -27,6 +27,11 @@ internal sealed record SetupOptions
     public string? InstallDirectory { get; init; }
     public string? LogPath { get; init; }
 
+    /// <summary>
+    /// Wait for this process to exit before doing anything. The app's updater passes its own id, then exits.
+    /// </summary>
+    public int? WaitForProcessId { get; init; }
+
     /// <summary>Internal: this process is a temporary copy of Uninstall.exe, started from %TEMP%.</summary>
     public bool Relocated { get; init; }
 
@@ -68,6 +73,9 @@ internal sealed record SetupOptions
                 "relocated" => options with { Relocated = true },
                 "dir" or "installdir" or "d" => options with { InstallDirectory = RequirePath(name, value) },
                 "log" => options with { LogPath = RequirePath(name, value) },
+                "waitpid" => options with { WaitForProcessId = int.TryParse(value, out var pid) && pid > 0
+                    ? pid
+                    : throw new SetupUsageException("/waitpid needs a process id, for example /waitpid=1234") },
                 _ => throw new SetupUsageException($"Unknown option: {raw}"),
             };
         }
@@ -91,7 +99,8 @@ internal sealed record SetupOptions
         "  /quiet          Install with no window\n" +
         "  /launch         Open the app after a quiet install\n" +
         "  /nodesktop      Skip the desktop shortcut\n" +
-        "  /dir=<folder>   Install somewhere else\n\n" +
+        "  /dir=<folder>   Install somewhere else\n" +
+        "  /waitpid=<id>   Wait for that process to exit first (used by app updates)\n\n" +
         "Uninstall:\n" +
         "  /uninstall      Remove the app\n" +
         "  /quiet          Remove with no window\n" +

@@ -39,6 +39,11 @@ internal static class Program
                 return ExitCodes.Success;
             }
 
+            if (options.WaitForProcessId is { } pid)
+            {
+                WaitForExit(pid);
+            }
+
             var code = options.Uninstall || !Payload.IsPresent
                 ? UninstallFlow.Run(options)
                 : InstallFlow.Run(options);
@@ -56,5 +61,44 @@ internal static class Program
 
             return ExitCodes.Failed;
         }
+    }
+
+    /// <summary>
+    /// Waits up to a minute for the process that started us (the app, when it updates itself), plus a short
+    /// grace period: a process that is shutting down can still hold its exe and DLLs open for a moment.
+    /// </summary>
+    private static void WaitForExit(int processId)
+    {
+        static bool IsAlive(int id)
+        {
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(id);
+                return !process.HasExited;
+            }
+            catch (Exception)
+            {
+                // Not found, or exiting and no longer queryable: check the process list itself.
+                return System.Diagnostics.Process.GetProcesses().Any(p =>
+                {
+                    using (p)
+                    {
+                        return p.Id == id;
+                    }
+                });
+            }
+        }
+
+        SetupLog.Write($"Waiting for process {processId} to exit...");
+        var deadline = DateTime.UtcNow.AddMinutes(1);
+        while (IsAlive(processId) && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(250);
+        }
+
+        SetupLog.Write(IsAlive(processId)
+            ? $"Process {processId} is still running after a minute. Carrying on; the running-app check decides."
+            : $"Process {processId} has exited.");
+        Thread.Sleep(750);
     }
 }

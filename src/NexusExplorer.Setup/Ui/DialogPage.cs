@@ -29,6 +29,15 @@ internal sealed class DialogPage
     public CommonButtons CommonButtons { get; init; }
     public int DefaultButton { get; init; }
 
+    /// <summary>Window to center on and stay above. 0 for none.</summary>
+    public nint Owner { get; init; }
+
+    /// <summary>
+    /// Called when a button is clicked, with the dialog window and the button id. Return true to keep the
+    /// dialog open (the click was handled in place), false to close it as usual.
+    /// </summary>
+    public Func<nint, int, bool>? OnButtonClicked { get; init; }
+
     /// <summary>Dialog width in dialog units. 0 lets Windows choose.</summary>
     public uint Width { get; init; }
 }

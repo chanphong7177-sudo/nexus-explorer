@@ -170,6 +170,19 @@
                     Header="Play media previews automatically"
                     IsOn="{x:Bind ViewModel.AutoPlayMediaPreview, Mode=TwoWay}" />
                 </StackPanel>
+                <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsUpdateSupported}">
+                  <TextBlock Style="{StaticResource NexusSectionHeaderTextStyle}" Text="UPDATES" />
+                  <ToggleSwitch
+                    Header="Update automatically"
+                    IsOn="{x:Bind ViewModel.AutoUpdate, Mode=TwoWay}"
+                    OffContent="Off"
+                    OnContent="On, installs when NEXUS closes" />
+                  <TextBlock
+                    Style="{StaticResource NexusTertiaryTextStyle}"
+                    Text="{x:Bind ViewModel.UpdateStatusText, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+                  <Button Command="{x:Bind ViewModel.CheckForUpdatesCommand}" Content="Check now" />
+                </StackPanel>
                 <Rectangle Style="{StaticResource NexusDividerStyle}" />
                 <Button
                   HorizontalAlignment="Stretch"

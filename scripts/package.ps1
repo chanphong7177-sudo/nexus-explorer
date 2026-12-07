@@ -12,16 +12,26 @@
     NexusExplorer-Setup-<version>-x64.exe     the installer to hand out
     NexusExplorer-<version>-x64-portable.zip  unzip anywhere and run NexusExplorer.exe
     SHA256SUMS.txt                            checksums of both
+    update.json                               what the installed app reads to update itself
+
+  With -Publish it also creates the GitHub release v<version> in the repository named by
+  <NexusUpdateRepository> in Directory.Build.props and uploads all four files. Installed copies
+  pick it up on their next start (download in the background, silent install when NEXUS closes).
+  Publishing needs the GitHub CLI signed in (gh auth login) and the current commit pushed.
 
 .EXAMPLE
   ./scripts/package.ps1
 .EXAMPLE
   ./scripts/package.ps1 -SkipAppPublish   # reuse the app publish from the last run (faster when only Setup changed)
+.EXAMPLE
+  ./scripts/package.ps1 -Publish -Notes "Faster search, new folder picker in Setup"
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('x64')] [string] $Platform = 'x64',
-    [switch] $SkipAppPublish
+    [switch] $SkipAppPublish,
+    [switch] $Publish,
+    [string] $Notes = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +48,23 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw '.NET SDK n
 [xml] $props = Get-Content (Join-Path $root 'Directory.Build.props')
 $version = ($props.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
 if (-not $version) { throw 'Could not read <Version> from Directory.Build.props' }
+$repository = ($props.Project.PropertyGroup | ForEach-Object { $_.NexusUpdateRepository } | Where-Object { $_ } | Select-Object -First 1)
+$tag = "v$version"
+
+# Check publishing prerequisites before spending minutes on a build.
+if ($Publish) {
+    if (-not $repository) { throw 'Set <NexusUpdateRepository> in Directory.Build.props before publishing.' }
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'GitHub CLI not found. Install with: winget install GitHub.cli' }
+    & gh auth status *> $null
+    if ($LASTEXITCODE -ne 0) { throw 'GitHub CLI is not signed in. Run: gh auth login' }
+    if (git -C $root status --porcelain) { throw 'There are uncommitted changes. Commit them so the release matches the source.' }
+    $head = (git -C $root rev-parse HEAD).Trim()
+    git -C $root fetch --quiet origin
+    $onRemote = git -C $root branch -r --contains $head
+    if (-not $onRemote) { throw "Commit $head is not pushed. Run: git push" }
+    & gh release view $tag --repo $repository *> $null
+    if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists. Raise <Version> in Directory.Build.props first." }
+}
 
 $out = Join-Path $root "artifacts/package/$version"
 $appDir = Join-Path $out 'app'
@@ -115,10 +142,37 @@ $sums = foreach ($file in @($setupExe, $portableZip)) {
 }
 $sums | Set-Content -Encoding ascii (Join-Path $out 'SHA256SUMS.txt')
 
+# update.json -----------------------------------------------------------------------------------
+# The installed app downloads https://github.com/<repo>/releases/latest/download/update.json,
+# then setupUrl, and refuses the file unless size and SHA-256 match.
+$updateJson = Join-Path $out 'update.json'
+$setupName = Split-Path -Leaf $setupExe
+$manifest = [ordered] @{
+    version   = $version
+    setupUrl  = "https://github.com/$repository/releases/download/$tag/$setupName"
+    sha256    = (Get-FileHash -Algorithm SHA256 -LiteralPath $setupExe).Hash.ToLowerInvariant()
+    size      = (Get-Item $setupExe).Length
+    published = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    notes     = $Notes
+}
+$manifest | ConvertTo-Json | Set-Content -Encoding ascii $updateJson
+
 Write-Host ''
 Write-Host "Done. NEXUS Explorer $version" -ForegroundColor Green
 foreach ($file in @($setupExe, $portableZip)) {
     '{0,-48} {1,8:N1} MB' -f (Split-Path -Leaf $file), ((Get-Item $file).Length / 1MB) | Write-Host
 }
 Write-Host "Folder: $out"
+
+# Publish ---------------------------------------------------------------------------------------
+if ($Publish) {
+    Write-Host "==> Create GitHub release $tag in $repository" -ForegroundColor Cyan
+    $releaseNotes = if ($Notes) { $Notes } else { "NEXUS Explorer $version" }
+    $releaseNotes += "`n`nDownload **$setupName** and run it. Installed copies update themselves silently when NEXUS closes."
+    $releaseNotes += "`nThe files are not code-signed yet, so SmartScreen may warn: choose More info, then Run anyway."
+    & gh release create $tag $setupExe $portableZip $updateJson (Join-Path $out 'SHA256SUMS.txt') `
+        --repo $repository --target $head --title "NEXUS Explorer $version" --notes $releaseNotes
+    if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
+    Write-Host "Published: https://github.com/$repository/releases/tag/$tag" -ForegroundColor Green
+}
 Write-Host 'Note: the files are not code-signed, so Windows SmartScreen will warn on first run.' -ForegroundColor Yellow

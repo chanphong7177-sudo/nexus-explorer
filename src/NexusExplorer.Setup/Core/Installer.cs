@@ -3,7 +3,9 @@ using NexusExplorer.Setup.Native;
 
 namespace NexusExplorer.Setup.Core;
 
-internal sealed record InstallRequest(string Directory, bool DesktopShortcut);
+/// <param name="PreviousDirectory">Where the app is installed now, if anywhere. When it differs from
+/// <paramref name="Directory"/>, the old copy is removed after the new one is in place (a move).</param>
+internal sealed record InstallRequest(string Directory, bool DesktopShortcut, string? PreviousDirectory = null);
 
 internal sealed record InstallResult(string Directory, long SizeBytes, bool WasUpdate);
 
@@ -32,8 +34,18 @@ internal static class Installer
         var directory = SafePaths.Normalize(request.Directory);
         SetupLog.Write($"Install {Product.Version} to {directory} (desktop shortcut: {request.DesktopShortcut})");
 
-        SafePaths.EnsureSafeAppDirectory(directory, mustContainApp: false);
+        InstallFolders.Validate(directory);
         AppProcesses.ThrowIfRunning(directory);
+
+        // Moving to another folder: the old copy must not be running either, since it is removed at the end.
+        var moveFrom = request.PreviousDirectory is { } prev && !SafePaths.SamePath(prev, directory)
+                       && File.Exists(Path.Combine(prev, Product.AppExeName))
+            ? SafePaths.Normalize(prev)
+            : null;
+        if (moveFrom is not null)
+        {
+            AppProcesses.ThrowIfRunning(moveFrom);
+        }
 
         var parent = Path.GetDirectoryName(directory) ?? throw new SetupException($"Invalid folder: {directory}");
         Directory.CreateDirectory(parent);
@@ -96,6 +108,11 @@ internal static class Installer
                 // Harmless: the next install or uninstall removes it (see RemoveLeftovers).
                 SetupLog.Write($"{removed.Failed.Count} file(s) of the previous version stay in {previous} for now.");
             }
+        }
+
+        if (moveFrom is not null)
+        {
+            RemoveMovedCopy(moveFrom, progress);
         }
 
         progress.Report(new SetupProgress(1, "Finishing...", "Creating shortcuts", CanCancel: false));
@@ -180,6 +197,22 @@ internal static class Installer
             throw new SetupException(
                 $"Windows would not let setup replace {from}. A file in it is probably open " +
                 $"(for example {Product.Name} itself, or a terminal or editor using that folder). Close it and try again.", ex);
+        }
+    }
+
+    /// <summary>The app moved to a new folder. Remove the old copy, but only if it still looks like ours.</summary>
+    private static void RemoveMovedCopy(string oldDirectory, IProgress<SetupProgress> progress)
+    {
+        try
+        {
+            SafePaths.EnsureSafeAppDirectory(oldDirectory, mustContainApp: true);
+            var removed = FolderRemover.Delete(oldDirectory, progress, "Removing the copy in the old folder...");
+            SetupLog.Write($"Moved from {oldDirectory}: {removed.FilesDeleted} files removed, {removed.Failed.Count} left");
+        }
+        catch (Exception ex)
+        {
+            // The new install works either way. Leave the old folder for the user rather than fail.
+            SetupLog.Write($"Could not remove the old copy in {oldDirectory}", ex);
         }
     }
 

@@ -34,6 +34,11 @@
     <Content Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Read by Services/Updates/UpdateService at run time. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="NexusUpdateRepository" Value="$(NexusUpdateRepository)" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
