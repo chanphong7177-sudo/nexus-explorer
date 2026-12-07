@@ -167,9 +167,30 @@ history, breadcrumbs and session restore for free.
   (`UninstallString`, `QuietUninstallString`, `DisplayIcon`, `EstimatedSize`, and
   `NexusDesktopShortcut` so an update keeps the user's shortcut choice).
 
+## Updates
+
+- `Services/Updates/UpdateService` (singleton). Started from `App.OnLaunched` 8 seconds after the
+  window opens. Reads `https://github.com/<repo>/releases/latest/download/update.json`
+  (`UpdateManifest`), and for a newer version downloads the installer to
+  `%LOCALAPPDATA%\NexusExplorer\updates`, hashing while it downloads; a size or SHA-256 mismatch
+  throws the file away. A verified file is recorded in `updates\pending.json`.
+- `MainWindow.OnClosed` calls `MainViewModel.OnAppClosing`, which starts the pending installer with
+  `/quiet /waitpid=<pid> /log=...\logs\update-setup.log` and lets the app exit. The installer waits
+  for the process to go, then does the normal staged swap (rollback on failure). After three failed
+  attempts for one version it stops retrying and says so in Settings. The next start sees the
+  installed version is not older than the pending one and clears the folder.
+- The repository comes from `<NexusUpdateRepository>` (Directory.Build.props), baked in as
+  `AssemblyMetadata`. Only copies with `Uninstall.exe` next to the exe update themselves.
+  `NEXUS_UPDATE_FEED` overrides the feed URL for testing (plain http only for localhost).
+- Setup's *Change folder...* runs `IFileOpenDialog` (`FOS_PICKFOLDERS`) from the Task Dialog's
+  button callback, so the setup page stays open and its text updates in place.
+  `InstallFolders` appends `NEXUS Explorer` to a non-empty pick, refuses Program Files and Windows
+  (updates run without admin), and test-writes the folder. A new folder for an existing install
+  removes the old copy after the new one is in place.
+
 ## Extension points for later milestones
 
 | Milestone | Hook |
 | --- | --- |
 | Indexed search (after M5) | `ISearchService` is the seam: an index-backed implementation can replace the file walk; `IMetadataStore` migrations hold the index tables |
-| Signing and updates | `package.ps1` is the single place to add `signtool`; an update check can compare against `DisplayVersion` in the uninstall key |
+| Signing | `package.ps1` is the single place to add `signtool`; `UpdateService` could then also check the Authenticode signature before running an update |

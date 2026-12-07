@@ -13,12 +13,21 @@ installer with Start menu and desktop shortcuts and an entry in *Settings > Apps
 
 Run `NexusExplorer-Setup-<version>-x64.exe` (build it with `./scripts/package.ps1`, see below).
 
-- Installs for the current Windows account only, to `%LOCALAPPDATA%\Programs\NEXUS Explorer`.
+- Installs for the current Windows account only, to `%LOCALAPPDATA%\Programs\NEXUS Explorer` by
+  default. *Change folder...* picks another place (picking `D:\Apps` installs into
+  `D:\Apps\NEXUS Explorer`). Choosing a new folder for an existing install moves it there.
+  Program Files is refused, because updates run without administrator rights.
   No administrator rights, and nothing else to install first: .NET and the Windows App SDK are inside.
 - Creates a Start menu shortcut, and a desktop shortcut unless you untick it.
 - Shows up in *Settings > Apps > Installed apps*, where *Uninstall* removes it again.
 - Running Setup again updates in place. Settings, favorites and history (in
   `%LOCALAPPDATA%\NexusExplorer`) are kept on update and on uninstall unless you ask to delete them.
+- **Updates itself.** A few seconds after start, NEXUS checks the latest
+  [GitHub release](https://github.com/chanphong7177-sudo/nexus-explorer/releases) (at most every 6
+  hours). A newer version is downloaded in the background and checked against the SHA-256 in the
+  release's `update.json`; when you close NEXUS it installs silently, and the next start runs the
+  new version. *Settings > Updates* has the on/off switch, the current status and *Check now*. Dev
+  builds and the portable zip never update themselves.
 - The files are not code-signed yet, so Windows SmartScreen shows *Windows protected your PC* the
   first time. Click *More info*, then *Run anyway*.
 
@@ -194,7 +203,13 @@ preview pane on the right, thumbnails in grid view, and dual panes in one tab.
 ```powershell
 ./scripts/package.ps1                  # full build: app publish, uninstaller, payload, setup
 ./scripts/package.ps1 -SkipAppPublish  # reuse the last app publish (when only the setup changed)
+./scripts/package.ps1 -Publish -Notes "What changed"   # also create GitHub release v<version>
 ```
+
+To ship an update: raise `<Version>` in `Directory.Build.props`, commit, `git push`, then run
+`package.ps1 -Publish`. It refuses to publish uncommitted or unpushed code or a version that is
+already released, and needs the GitHub CLI signed in (`gh auth login`). The repository is
+`<NexusUpdateRepository>` in `Directory.Build.props`; an empty value turns updates off.
 
 Output in `artifacts/package/<version>/`:
 
@@ -203,6 +218,7 @@ Output in `artifacts/package/<version>/`:
 | `NexusExplorer-Setup-<version>-x64.exe` | The installer (about 160 MB: the app, .NET and the Windows App SDK) |
 | `NexusExplorer-<version>-x64-portable.zip` | Portable build: unzip anywhere and run `NexusExplorer.exe` |
 | `SHA256SUMS.txt` | Checksums of both |
+| `update.json` | Version, download URL, size and SHA-256 of the installer, read by installed copies |
 
 How it fits together:
 
@@ -230,7 +246,8 @@ Command line (for scripts and package managers):
 | `Setup.exe /quiet` | Install with no window |
 | `Setup.exe /quiet /launch` | Install silently, then open the app |
 | `Setup.exe /nodesktop` | No desktop shortcut |
-| `Setup.exe /dir="D:\Apps\NEXUS Explorer"` | Install somewhere else (an empty or earlier NEXUS folder) |
+| `Setup.exe /dir="D:\Apps\NEXUS Explorer"` | Install somewhere else (an empty or earlier NEXUS folder; not Program Files) |
+| `Setup.exe /quiet /waitpid=1234` | Wait for process 1234 to exit first (how the app runs its own update) |
 | `Uninstall.exe` | Remove, with a confirmation window |
 | `Uninstall.exe /quiet` | Remove silently, keep settings |
 | `Uninstall.exe /quiet /purge` | Remove silently, also delete settings, favorites and history |
@@ -238,8 +255,8 @@ Command line (for scripts and package managers):
 
 Exit codes: `0` done, `1` failed, `2` cancelled, `3` NEXUS is open, `87` bad arguments.
 
-Not done yet: code signing, MSIX / Microsoft Store packaging, ARM64 packages (the projects build for
-ARM64 but the installer has only been produced and tested for x64), and automatic updates.
+Not done yet: code signing, MSIX / Microsoft Store packaging, and ARM64 packages (the projects build
+for ARM64 but the installer has only been produced and tested for x64).
 
 ## Placeholders
 
