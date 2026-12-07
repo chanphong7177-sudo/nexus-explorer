@@ -57,6 +57,8 @@ public partial class App : Application
         services.AddSingleton<IFileSystemService, FileSystemService>();
         services.AddSingleton<IFileOperationService, ShellFileOperationService>();
         services.AddSingleton<IFileClipboardService, FileClipboardService>();
+        services.AddSingleton<IThumbnailService, ThumbnailService>();
+        services.AddSingleton<IPreviewService, PreviewService>();
 
         // Data
         services.AddSingleton<IMetadataStore, SqliteMetadataStore>();

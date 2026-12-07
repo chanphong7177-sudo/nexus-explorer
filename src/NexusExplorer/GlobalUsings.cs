@@ -8,3 +8,4 @@ global using NexusExplorer.Services.Data;
 global using NexusExplorer.Services.FileSystem;
 global using NexusExplorer.Services.Navigation;
 global using NexusExplorer.ViewModels;
+global using NexusExplorer.Services.Preview;

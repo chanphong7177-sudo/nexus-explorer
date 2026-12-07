@@ -3,6 +3,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using NexusExplorer.Views;
 using Windows.Graphics;
 
@@ -39,18 +40,34 @@ public sealed partial class MainWindow : Window
 
         ViewModel.FocusSearchRequested += (_, _) => SearchBox.Focus(FocusState.Keyboard);
         ViewModel.ShortcutsRequested += async (_, _) => await ShowShortcutsAsync();
+        ViewModel.ActivePaneChanged += (_, _) =>
+        {
+            SyncSearchBox();
+            UpdatePaneChrome();
+        };
         ViewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(MainViewModel.SelectedTab))
+            if (e.PropertyName is nameof(MainViewModel.IsDualPane) or nameof(MainViewModel.SecondaryPane))
             {
-                SyncSearchBox();
+                UpdatePaneChrome();
             }
         };
+        ViewModel.FocusPaneRequested += (_, pane) =>
+            (ReferenceEquals(pane, ViewModel.SecondaryPane) ? SecondaryBrowser : Browser).FocusItems();
+
+        Inspector.Width = Math.Clamp(_settings.Current.InspectorWidth, MinInspectorWidth, MaxInspectorWidth);
+        InspectorSplitter.ManipulationDelta += InspectorSplitter_ManipulationDelta;
+        InspectorSplitter.ManipulationCompleted += (_, _) => _settings.Save();
+        PaneSplitter.ManipulationDelta += PaneSplitter_ManipulationDelta;
+        PaneSplitter.ManipulationCompleted += (_, _) => _settings.Save();
+        SetResizeCursor(InspectorSplitter);
+        SetResizeCursor(PaneSplitter);
 
         Activated += OnActivated;
         Closed += OnClosed;
         ViewModel.Initialize();
         SyncSearchBox();
+        UpdatePaneChrome();
     }
 
     public MainViewModel ViewModel { get; }
@@ -195,11 +212,11 @@ public sealed partial class MainWindow : Window
     // ----- Toolbar --------------------------------------------------------------------------
 
     private void Breadcrumb_ItemClicked(BreadcrumbBar sender, BreadcrumbBarItemClickedEventArgs args) =>
-        ViewModel.SelectedTab?.NavigateToBreadcrumb(args.Index);
+        ViewModel.ActivePane?.NavigateToBreadcrumb(args.Index);
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
-        if (!_syncingSearch && args.Reason == AutoSuggestionBoxTextChangeReason.UserInput && ViewModel.SelectedTab is { } tab)
+        if (!_syncingSearch && args.Reason == AutoSuggestionBoxTextChangeReason.UserInput && ViewModel.ActivePane is { } tab)
         {
             tab.SearchText = sender.Text;
         }
@@ -208,13 +225,61 @@ public sealed partial class MainWindow : Window
     private void SyncSearchBox()
     {
         _syncingSearch = true;
-        SearchBox.Text = ViewModel.SelectedTab?.SearchText ?? string.Empty;
+        SearchBox.Text = ViewModel.ActivePane?.SearchText ?? string.Empty;
         _syncingSearch = false;
     }
 
-    private void ViewGrid_Click(object sender, RoutedEventArgs e) => ViewModel.SelectedTab?.ShowGrid();
-    private void ViewList_Click(object sender, RoutedEventArgs e) => ViewModel.SelectedTab?.ShowList();
-    private void ViewDetails_Click(object sender, RoutedEventArgs e) => ViewModel.SelectedTab?.ShowDetails();
+    private void ViewGrid_Click(object sender, RoutedEventArgs e) => ViewModel.ActivePane?.ShowGrid();
+    private void ViewList_Click(object sender, RoutedEventArgs e) => ViewModel.ActivePane?.ShowList();
+    private void ViewDetails_Click(object sender, RoutedEventArgs e) => ViewModel.ActivePane?.ShowDetails();
+
+    // ----- Panes and splitters -------------------------------------------------------------
+
+    private const double MinInspectorWidth = 260;
+    private const double MaxInspectorWidth = 720;
+
+    /// <summary>Column widths for one or two panes, and the accent outline on the active pane.</summary>
+    private void UpdatePaneChrome()
+    {
+        var dual = ViewModel.IsDualPane;
+        var split = Math.Clamp(_settings.Current.DualPaneSplit, 0.2, 0.8);
+        PrimaryPaneColumn.Width = new GridLength(dual ? split : 1, GridUnitType.Star);
+        PaneSplitterColumn.Width = new GridLength(dual ? 8 : 0);
+        SecondaryPaneColumn.Width = dual ? new GridLength(1 - split, GridUnitType.Star) : new GridLength(0);
+
+        var normal = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["NexusBorderBrush"];
+        var accent = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["NexusAccentBrush"];
+        var secondaryActive = dual && ViewModel.IsSecondaryActive;
+        ContentCard.BorderBrush = dual && !secondaryActive ? accent : normal;
+        SecondaryCard.BorderBrush = secondaryActive ? accent : normal;
+    }
+
+    private void PaneSplitter_ManipulationDelta(object sender, ManipulationDeltaRoutedEventArgs e)
+    {
+        var total = PaneHost.ActualWidth - 8;
+        if (total <= 0)
+        {
+            return;
+        }
+
+        var primary = PrimaryPaneColumn.ActualWidth + e.Delta.Translation.X;
+        _settings.Current.DualPaneSplit = Math.Clamp(primary / total, 0.2, 0.8);
+        UpdatePaneChrome();
+    }
+
+    private void InspectorSplitter_ManipulationDelta(object sender, ManipulationDeltaRoutedEventArgs e)
+    {
+        // The splitter sits on the inspector's left edge: dragging left makes the pane wider.
+        var width = Math.Clamp(Inspector.Width - e.Delta.Translation.X, MinInspectorWidth, MaxInspectorWidth);
+        Inspector.Width = width;
+        _settings.Current.InspectorWidth = width;
+    }
+
+    private static void SetResizeCursor(UIElement element)
+    {
+        element.PointerEntered += (_, _) => ResizeCursor.Apply(element, true);
+        element.PointerExited += (_, _) => ResizeCursor.Apply(element, false);
+    }
 
     // ----- Dialogs --------------------------------------------------------------------------
 

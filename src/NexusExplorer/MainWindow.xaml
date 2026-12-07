@@ -163,6 +163,12 @@
                     IsOn="{x:Bind ViewModel.ShowHiddenItems, Mode=TwoWay}"
                     OffContent="Off (Ctrl+H)"
                     OnContent="On (Ctrl+H)" />
+                  <ToggleSwitch
+                    Header="Show thumbnails in grid view"
+                    IsOn="{x:Bind ViewModel.ShowThumbnails, Mode=TwoWay}" />
+                  <ToggleSwitch
+                    Header="Play media previews automatically"
+                    IsOn="{x:Bind ViewModel.AutoPlayMediaPreview, Mode=TwoWay}" />
                 </StackPanel>
                 <Rectangle Style="{StaticResource NexusDividerStyle}" />
                 <Button
@@ -220,21 +226,21 @@
           <Rectangle Width="1" Height="18" Margin="4,0" Fill="{ThemeResource NexusBorderBrush}" />
           <Button
             AutomationProperties.Name="Back"
-            Command="{x:Bind ViewModel.SelectedTab.GoBackCommand, Mode=OneWay}"
+            Command="{x:Bind ViewModel.ActivePane.GoBackCommand, Mode=OneWay}"
             Style="{StaticResource NexusIconButtonStyle}"
             ToolTipService.ToolTip="Back (Alt+Left)">
             <FontIcon Glyph="&#xE72B;" />
           </Button>
           <Button
             AutomationProperties.Name="Forward"
-            Command="{x:Bind ViewModel.SelectedTab.GoForwardCommand, Mode=OneWay}"
+            Command="{x:Bind ViewModel.ActivePane.GoForwardCommand, Mode=OneWay}"
             Style="{StaticResource NexusIconButtonStyle}"
             ToolTipService.ToolTip="Forward (Alt+Right)">
             <FontIcon Glyph="&#xE72A;" />
           </Button>
           <Button
             AutomationProperties.Name="Up one level"
-            Command="{x:Bind ViewModel.SelectedTab.GoUpCommand, Mode=OneWay}"
+            Command="{x:Bind ViewModel.ActivePane.GoUpCommand, Mode=OneWay}"
             Style="{StaticResource NexusIconButtonStyle}"
             ToolTipService.ToolTip="Up one level (Alt+Up)">
             <FontIcon Glyph="&#xE74A;" />
@@ -268,14 +274,14 @@
               VerticalAlignment="Center"
               FontSize="14"
               Foreground="{ThemeResource NexusAccentBrush}"
-              Glyph="{x:Bind ViewModel.SelectedTab.Glyph, Mode=OneWay, FallbackValue=''}" />
+              Glyph="{x:Bind ViewModel.ActivePane.Glyph, Mode=OneWay, FallbackValue=''}" />
             <BreadcrumbBar
               x:Name="Breadcrumb"
               Grid.Column="1"
               VerticalAlignment="Center"
               FontSize="13"
               ItemClicked="Breadcrumb_ItemClicked"
-              ItemsSource="{x:Bind ViewModel.SelectedTab.Breadcrumb, Mode=OneWay}" />
+              ItemsSource="{x:Bind ViewModel.ActivePane.Breadcrumb, Mode=OneWay}" />
           </Grid>
         </Border>
 
@@ -286,7 +292,7 @@
           VerticalAlignment="Center"
           PlaceholderText="Filter this folder"
           QueryIcon="Find"
-          Text="{x:Bind ViewModel.SelectedTab.SearchText, Mode=OneWay, FallbackValue=''}"
+          Text="{x:Bind ViewModel.ActivePane.SearchText, Mode=OneWay, FallbackValue=''}"
           TextChanged="SearchBox_TextChanged"
           ToolTipService.ToolTip="Filters names in the current folder (Ctrl+F). Advanced search arrives in Milestone 5." />
 
@@ -305,7 +311,7 @@
               Height="28"
               AutomationProperties.Name="Grid view"
               Click="ViewGrid_Click"
-              IsChecked="{x:Bind ViewModel.SelectedTab.IsGridView, Mode=OneWay, FallbackValue=False}"
+              IsChecked="{x:Bind ViewModel.ActivePane.IsGridView, Mode=OneWay, FallbackValue=False}"
               Style="{StaticResource NexusToggleIconButtonStyle}"
               ToolTipService.ToolTip="Grid (Ctrl+Shift+1)">
               <FontIcon FontSize="13" Glyph="&#xF0E2;" />
@@ -315,7 +321,7 @@
               Height="28"
               AutomationProperties.Name="List view"
               Click="ViewList_Click"
-              IsChecked="{x:Bind ViewModel.SelectedTab.IsListView, Mode=OneWay, FallbackValue=False}"
+              IsChecked="{x:Bind ViewModel.ActivePane.IsListView, Mode=OneWay, FallbackValue=False}"
               Style="{StaticResource NexusToggleIconButtonStyle}"
               ToolTipService.ToolTip="List (Ctrl+Shift+2)">
               <FontIcon FontSize="13" Glyph="&#xEA37;" />
@@ -325,7 +331,7 @@
               Height="28"
               AutomationProperties.Name="Details view"
               Click="ViewDetails_Click"
-              IsChecked="{x:Bind ViewModel.SelectedTab.IsDetailsView, Mode=OneWay, FallbackValue=False}"
+              IsChecked="{x:Bind ViewModel.ActivePane.IsDetailsView, Mode=OneWay, FallbackValue=False}"
               Style="{StaticResource NexusToggleIconButtonStyle}"
               ToolTipService.ToolTip="Details (Ctrl+Shift+3)">
               <FontIcon FontSize="13" Glyph="&#xE8FD;" />
@@ -333,15 +339,24 @@
           </StackPanel>
         </Border>
 
-        <ToggleButton
-          Grid.Column="4"
-          AutomationProperties.Name="Toggle inspector"
-          Command="{x:Bind ViewModel.ToggleInspectorCommand}"
-          IsChecked="{x:Bind ViewModel.IsInspectorOpen, Mode=OneWay}"
-          Style="{StaticResource NexusToggleIconButtonStyle}"
-          ToolTipService.ToolTip="Inspector (Ctrl+I)">
-          <FontIcon Glyph="&#xE90D;" />
-        </ToggleButton>
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2">
+          <ToggleButton
+            AutomationProperties.Name="Toggle second pane"
+            Command="{x:Bind ViewModel.ToggleDualPaneCommand}"
+            IsChecked="{x:Bind ViewModel.IsDualPane, Mode=OneWay}"
+            Style="{StaticResource NexusToggleIconButtonStyle}"
+            ToolTipService.ToolTip="Dual pane (Ctrl+Shift+D)">
+            <FontIcon Glyph="&#xF57E;" />
+          </ToggleButton>
+          <ToggleButton
+            AutomationProperties.Name="Toggle details and preview"
+            Command="{x:Bind ViewModel.ToggleInspectorCommand}"
+            IsChecked="{x:Bind ViewModel.IsInspectorOpen, Mode=OneWay}"
+            Style="{StaticResource NexusToggleIconButtonStyle}"
+            ToolTipService.ToolTip="Details and preview (Ctrl+I)">
+            <FontIcon Glyph="&#xE90D;" />
+          </ToggleButton>
+        </StackPanel>
       </Grid>
 
       <!-- Body: sidebar | content | inspector -->
@@ -358,16 +373,99 @@
           Width="{StaticResource NexusSidebarWidth}"
           Visibility="{x:Bind helpers:XamlHelpers.Show(ViewModel.IsSidebarOpen), Mode=OneWay}" />
 
+        <!-- Content: one pane, or two side by side (Ctrl+Shift+D). The active pane gets an accent outline. -->
+        <Grid x:Name="PaneHost" Grid.Column="1" Margin="8,0,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="PrimaryPaneColumn" Width="*" />
+            <ColumnDefinition x:Name="PaneSplitterColumn" Width="0" />
+            <ColumnDefinition x:Name="SecondaryPaneColumn" Width="0" />
+          </Grid.ColumnDefinitions>
+
+          <Border
+            x:Name="ContentCard"
+            Background="{ThemeResource NexusContentBrush}"
+            BorderBrush="{ThemeResource NexusBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="{StaticResource NexusCardCornerRadius}">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
+              <!-- Pane header, only in dual-pane mode -->
+              <Grid
+                x:Name="PrimaryPaneHeader"
+                Padding="14,8,8,0"
+                ColumnSpacing="8"
+                Visibility="{x:Bind helpers:XamlHelpers.Show(ViewModel.IsDualPane), Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon FontSize="12" Foreground="{ThemeResource NexusTextTertiaryBrush}" Glyph="{x:Bind ViewModel.SelectedTab.Glyph, Mode=OneWay, FallbackValue=''}" />
+                <TextBlock Grid.Column="1" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.SelectedTab.LocationPath, Mode=OneWay, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+              </Grid>
+              <views:FileBrowserView x:Name="Browser" Grid.Row="1" Browser="{x:Bind ViewModel.SelectedTab, Mode=OneWay}" />
+            </Grid>
+          </Border>
+
+          <!-- Drag to resize the panes -->
+          <Border
+            x:Name="PaneSplitter"
+            Grid.Column="1"
+            Background="Transparent"
+            ManipulationMode="TranslateX"
+            ToolTipService.ToolTip="Drag to resize panes"
+            Visibility="{x:Bind helpers:XamlHelpers.Show(ViewModel.IsDualPane), Mode=OneWay}">
+            <Rectangle Width="2" Height="36" Fill="{ThemeResource NexusBorderBrush}" RadiusX="1" RadiusY="1" />
+          </Border>
+
+          <Border
+            x:Name="SecondaryCard"
+            Grid.Column="2"
+            Background="{ThemeResource NexusContentBrush}"
+            BorderBrush="{ThemeResource NexusBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="{StaticResource NexusCardCornerRadius}"
+            Visibility="{x:Bind helpers:XamlHelpers.Show(ViewModel.IsDualPane), Mode=OneWay}">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
+              <Grid Padding="14,8,8,0" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <FontIcon FontSize="12" Foreground="{ThemeResource NexusTextTertiaryBrush}" Glyph="{x:Bind ViewModel.SecondaryPane.Glyph, Mode=OneWay, FallbackValue=''}" />
+                <TextBlock Grid.Column="1" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.SecondaryPane.LocationPath, Mode=OneWay, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+                <Button
+                  Grid.Column="2"
+                  AutomationProperties.Name="Close second pane"
+                  Command="{x:Bind ViewModel.CloseSecondaryPaneCommand}"
+                  Style="{StaticResource NexusIconButtonStyle}"
+                  ToolTipService.ToolTip="Close this pane (Ctrl+Shift+D)">
+                  <FontIcon FontSize="10" Glyph="&#xE711;" />
+                </Button>
+              </Grid>
+              <views:FileBrowserView x:Name="SecondaryBrowser" Grid.Row="1" Browser="{x:Bind ViewModel.SecondaryPane, Mode=OneWay}" />
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- Drag the inner edge of the details pane to resize it -->
         <Border
-          x:Name="ContentCard"
-          Grid.Column="1"
-          Margin="8,0,0,0"
-          Background="{ThemeResource NexusContentBrush}"
-          BorderBrush="{ThemeResource NexusBorderBrush}"
-          BorderThickness="1"
-          CornerRadius="{StaticResource NexusCardCornerRadius}">
-          <views:FileBrowserView x:Name="Browser" Browser="{x:Bind ViewModel.SelectedTab, Mode=OneWay}" />
-        </Border>
+          x:Name="InspectorSplitter"
+          Grid.Column="2"
+          Width="8"
+          HorizontalAlignment="Left"
+          Background="Transparent"
+          Canvas.ZIndex="1"
+          ManipulationMode="TranslateX"
+          ToolTipService.ToolTip="Drag to resize"
+          Visibility="{x:Bind helpers:XamlHelpers.Show(ViewModel.IsInspectorOpen), Mode=OneWay}" />
 
         <views:InspectorView
           x:Name="Inspector"
@@ -401,20 +499,20 @@
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <FontIcon FontSize="12" Foreground="{ThemeResource NexusTextTertiaryBrush}" Glyph="{x:Bind ViewModel.SelectedTab.Glyph, Mode=OneWay, FallbackValue=''}" />
-          <TextBlock MaxWidth="360" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.SelectedTab.LocationPath, Mode=OneWay, FallbackValue=''}" />
+          <FontIcon FontSize="12" Foreground="{ThemeResource NexusTextTertiaryBrush}" Glyph="{x:Bind ViewModel.ActivePane.Glyph, Mode=OneWay, FallbackValue=''}" />
+          <TextBlock MaxWidth="360" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.ActivePane.LocationPath, Mode=OneWay, FallbackValue=''}" />
         </StackPanel>
-        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.SelectedTab.ItemCountText, Mode=OneWay, FallbackValue=''}" />
-        <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{ThemeResource NexusAccentBrush}" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.SelectedTab.SelectionText, Mode=OneWay, FallbackValue=''}" />
+        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.ActivePane.ItemCountText, Mode=OneWay, FallbackValue=''}" />
+        <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{ThemeResource NexusAccentBrush}" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.ActivePane.SelectionText, Mode=OneWay, FallbackValue=''}" />
         <Border
           Grid.Column="4"
           Background="{ThemeResource NexusSampleSubtleBrush}"
           Style="{StaticResource NexusBadgeBorderStyle}"
           ToolTipService.ToolTip="Folder contents in this build are generated sample data. Libraries, drives, favorites and recent locations are real."
-          Visibility="{x:Bind helpers:XamlHelpers.Show(ViewModel.SelectedTab.IsSampleData), Mode=OneWay, FallbackValue=Collapsed}">
+          Visibility="{x:Bind helpers:XamlHelpers.Show(ViewModel.ActivePane.IsSampleData), Mode=OneWay, FallbackValue=Collapsed}">
           <TextBlock FontSize="10" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{ThemeResource NexusSampleBrush}" Text="SAMPLE DATA" />
         </Border>
-        <TextBlock Grid.Column="5" VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.SelectedTab.ViewModeText, Mode=OneWay, FallbackValue=''}" />
+        <TextBlock Grid.Column="5" VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.ActivePane.ViewModeText, Mode=OneWay, FallbackValue=''}" />
       </Grid>
     </Grid>
   </Grid>

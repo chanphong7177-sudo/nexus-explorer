@@ -2,9 +2,11 @@
 
 A premium native file explorer for Windows, built with WinUI 3 and the Windows App SDK.
 
-**Status: Milestone 3 (file operations).** Folders show what is actually on disk, files open with
-their default app, listings update live, and files can be copied, moved, renamed, deleted (to the
-Recycle Bin), created, cut/copied/pasted (interoperable with Windows Explorer) and dragged and dropped.
+**Status: Milestone 4 (preview and dual pane).** Folders show what is actually on disk, files open
+with their default app, listings update live, and files can be copied, moved, renamed, deleted (to
+the Recycle Bin), created, cut/copied/pasted (interoperable with Windows Explorer) and dragged and
+dropped. The details pane now previews images, text and code, PDFs, audio and video, zip archives
+and folders; grid view shows real thumbnails; and any tab can split into two side-by-side panes.
 
 ![Home](docs/screenshots/01-home-dark.png)
 
@@ -103,11 +105,40 @@ Versions are pinned centrally in `Directory.Packages.props`.
   Drops from Explorer or the desktop are accepted too.
 - After an operation the new or moved items are selected.
 
+## Preview and dual pane (Milestone 4)
+
+The design reference is the open-source [Files](https://files.community) app: a details and
+preview pane on the right, thumbnails in grid view, and dual panes in one tab.
+
+- **Details and preview pane** (`Ctrl+I`, `Alt+P`). Select one item to preview it:
+  - **Images**: JPEG, PNG, GIF (animated), BMP, ICO, TIFF, SVG, and WebP/HEIC/AVIF when the Windows
+    codec is installed. Big photos are decoded at pane size, not full resolution. Adds dimensions,
+    date taken and camera to the properties.
+  - **Text and code**: the first 192 KB / 1,500 lines, monospace, with encoding detection (UTF-8,
+    UTF-8 BOM, UTF-16, Latin-1) and a language label. Binary files are detected and skipped.
+  - **PDF**: rendered pages with previous/next buttons, using the Windows PDF engine.
+  - **Audio and video**: inline player with compact controls; duration, resolution, artist and album
+    in the properties. Auto-play is off by default (settings).
+  - **Zip archives** (`.zip`, `.nupkg`, `.vsix`): the entry list, unpacked size and compression ratio,
+    read without extracting.
+  - **Folders**: the first 40 items and the item count.
+  - **Everything else**: the Windows shell thumbnail when there is one (Office documents, PSD, ...).
+  - Previews load 140 ms after the selection settles, run in the background, and are cancelled when
+    the selection moves on, so arrowing through a folder stays fast. OneDrive online-only files are
+    never downloaded for a preview.
+- **Resizable pane**: drag its inner edge (260 to 720 px); the width is saved.
+- **Thumbnails in grid view** for photos, videos, PDFs, presentations and album art, loaded as tiles
+  scroll into view (4 at a time, cached). Toggle in settings.
+- **Dual pane** (`Ctrl+Shift+D` or the toolbar button). The tab splits into two independent panes.
+  The pane you click or focus is the *active* one (accent outline): the toolbar, address bar, search,
+  status bar, sidebar and details pane follow it. `F6` switches panes. Drag the gap between them to
+  resize. Context menu: *Open in other pane*, *Copy to "…"*, *Move to "…"*. Drag and drop between
+  panes works too. Each tab remembers its second pane across restarts.
+
 ## Placeholders (disabled and labelled in the UI)
 
 | Feature | Milestone |
 | --- | --- |
-| Rich preview, dual pane | M4 |
 | Advanced search | M5 |
 
 ## Keyboard shortcuts
@@ -120,7 +151,8 @@ Versions are pinned centrally in `Directory.Packages.props`.
 | Refresh | `F5`, `Ctrl+R` |
 | Filter | `Ctrl+F`, `Ctrl+E` |
 | Grid / list / details | `Ctrl+Shift+1` / `2` / `3` |
-| Toggle sidebar / inspector | `Ctrl+B` / `Ctrl+I`, `Alt+P` |
+| Toggle sidebar / details and preview | `Ctrl+B` / `Ctrl+I`, `Alt+P` |
+| Dual pane on / off, switch pane | `Ctrl+Shift+D`, `F6` |
 | Toggle light/dark | `Ctrl+Shift+L` |
 | Show / hide hidden items | `Ctrl+H` |
 | Open selection / go back | `Enter` / `Backspace` |

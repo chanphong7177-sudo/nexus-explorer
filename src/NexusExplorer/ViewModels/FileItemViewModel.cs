@@ -4,8 +4,19 @@ using Microsoft.UI.Xaml.Media;
 namespace NexusExplorer.ViewModels;
 
 /// <summary>Display wrapper around a <see cref="FileItem"/>. Create on the UI thread (uses cached brushes).</summary>
-public sealed class FileItemViewModel(FileItem model)
+public sealed partial class FileItemViewModel(FileItem model) : ObservableObject
 {
+    /// <summary>Shell thumbnail (photo, video frame, PDF page, album art) for grid view; null shows the glyph.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GlyphVisibility), nameof(ThumbnailVisibility))]
+    public partial ImageSource? Thumbnail { get; set; }
+
+    /// <summary>Set once a thumbnail request has been made, so scrolling back does not ask again.</summary>
+    public bool ThumbnailRequested { get; set; }
+
+    public Visibility GlyphVisibility => Thumbnail is null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ThumbnailVisibility => Thumbnail is null ? Visibility.Collapsed : Visibility.Visible;
+
     public FileItem Model { get; } = model;
 
     public string Name => Model.Name;

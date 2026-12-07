@@ -16,6 +16,9 @@
       <MenuFlyoutItem x:Name="OpenInNewTabMenuItem" Text="Open in new tab" Click="Menu_OpenInNewTab">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A7;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="OpenInOtherPaneMenuItem" Text="Open in other pane" Click="Menu_OpenInOtherPane">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xF57E;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
       <MenuFlyoutItem x:Name="PinMenuItem" Text="Add to Favorites" Click="Menu_TogglePin">
         <MenuFlyoutItem.Icon><FontIcon x:Name="PinMenuIcon" Glyph="&#xE718;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
@@ -28,6 +31,12 @@
       </MenuFlyoutItem>
       <MenuFlyoutItem x:Name="CopyMenuItem" KeyboardAcceleratorTextOverride="Ctrl+C" Text="Copy" Click="Menu_Copy">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="CopyToOtherPaneMenuItem" Text="Copy to other pane" Click="Menu_CopyToOtherPane">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xF413;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="MoveToOtherPaneMenuItem" Text="Move to other pane" Click="Menu_MoveToOtherPane">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8DE;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
       <MenuFlyoutItem x:Name="RenameMenuItem" KeyboardAcceleratorTextOverride="F2" Text="Rename" Click="Menu_Rename">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AC;" /></MenuFlyoutItem.Icon>
@@ -110,15 +119,30 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Border
-          Width="58"
-          Height="58"
-          Margin="0,0,0,8"
-          HorizontalAlignment="Center"
-          Background="{x:Bind TintBrush}"
-          CornerRadius="14">
-          <FontIcon FontSize="26" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
-        </Border>
+        <Grid Height="66" Margin="0,0,0,0">
+          <Border
+            Width="58"
+            Height="58"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            Background="{x:Bind TintBrush}"
+            CornerRadius="14"
+            Visibility="{x:Bind GlyphVisibility, Mode=OneWay}">
+            <FontIcon FontSize="26" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
+          </Border>
+          <!-- Shell thumbnail (photos, video frames, PDF pages, album art) -->
+          <Border
+            MaxWidth="104"
+            Height="60"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            BorderBrush="{ThemeResource NexusBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Visibility="{x:Bind ThumbnailVisibility, Mode=OneWay}">
+            <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="UniformToFill" />
+          </Border>
+        </Grid>
         <TextBlock
           Grid.Row="1"
           MaxLines="2"
@@ -285,6 +309,7 @@
           IsItemClickEnabled="False"
           ItemContainerStyle="{StaticResource NexusGridItemStyle}"
           ItemTemplate="{StaticResource GridItemTemplate}"
+          ContainerContentChanging="GridItems_ContainerContentChanging"
           ItemsSource="{x:Bind Browser.Items, Mode=OneWay}"
           PreviewKeyDown="Items_KeyDown"
           SelectionChanged="Items_SelectionChanged"

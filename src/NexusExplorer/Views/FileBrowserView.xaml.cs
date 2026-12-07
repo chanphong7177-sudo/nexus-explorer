@@ -19,19 +19,40 @@ public sealed partial class FileBrowserView : UserControl
         nameof(Browser), typeof(FileBrowserViewModel), typeof(FileBrowserView), new PropertyMetadata(null, OnBrowserChanged));
 
     private readonly MainViewModel _main;
+    private readonly IThumbnailService _thumbnails;
+    private readonly ISettingsService _settings;
     private bool _syncingSelection;
     private FileItemViewModel? _contextItem;
 
     public FileBrowserView()
     {
         _main = App.Current.Services.GetRequiredService<MainViewModel>();
+        _thumbnails = App.Current.Services.GetRequiredService<IThumbnailService>();
+        _settings = App.Current.Services.GetRequiredService<ISettingsService>();
         InitializeComponent();
+
+        // In dual-pane mode, clicking or tabbing into a pane makes it the one the toolbar acts on.
+        AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _main.ActivatePane(Browser)), handledEventsToo: true);
+        GotFocus += (_, _) => _main.ActivatePane(Browser);
     }
 
     public FileBrowserViewModel? Browser
     {
         get => (FileBrowserViewModel?)GetValue(BrowserProperty);
         set => SetValue(BrowserProperty, value);
+    }
+
+    /// <summary>Moves keyboard focus into the visible item list (F6 between panes).</summary>
+    public void FocusItems()
+    {
+        if (Browser?.IsBrowsing == true)
+        {
+            ActiveList.Focus(FocusState.Keyboard);
+        }
+        else
+        {
+            Focus(FocusState.Keyboard);
+        }
     }
 
     private ListViewBase ActiveList => Browser?.ViewMode switch
@@ -101,6 +122,28 @@ public sealed partial class FileBrowserView : UserControl
         {
             _syncingSelection = false;
         }
+    }
+
+    // Thumbnails load as tiles come into view (virtualized), a few at a time, and stay cached.
+    private void GridItems_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.InRecycleQueue
+            || args.Item is not FileItemViewModel item
+            || item.ThumbnailRequested
+            || !_settings.Current.ShowThumbnails
+            || !_thumbnails.HasRichThumbnail(item.Model))
+        {
+            return;
+        }
+
+        item.ThumbnailRequested = true;
+        _ = LoadThumbnailAsync(item);
+    }
+
+    private async Task LoadThumbnailAsync(FileItemViewModel item)
+    {
+        // 2x the tile size so thumbnails stay crisp at 200% display scaling.
+        item.Thumbnail = await _thumbnails.GetAsync(item.Model, 208);
     }
 
     private void Items_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -447,6 +490,20 @@ public sealed partial class FileBrowserView : UserControl
 
         RenameMenuItem.IsEnabled = Browser.SelectedItems.Count == 1;
 
+        // Dual pane: send the selection to, or open a folder in, the pane next to this one.
+        var other = _main.OtherPane(Browser);
+        var otherAccepts = other is { CanModifyFolder: true } && !string.Equals(other.CurrentLocation.Path, Browser.CurrentLocation.Path, StringComparison.OrdinalIgnoreCase);
+        OpenInOtherPaneMenuItem.Visibility = isContainer ? Visibility.Visible : Visibility.Collapsed;
+        OpenInOtherPaneMenuItem.Text = other is null ? "Open in new pane" : "Open in other pane";
+        CopyToOtherPaneMenuItem.Visibility = showOperations && otherAccepts ? Visibility.Visible : Visibility.Collapsed;
+        MoveToOtherPaneMenuItem.Visibility = showOperations && otherAccepts && Browser.CanModifyFolder ? Visibility.Visible : Visibility.Collapsed;
+        if (otherAccepts)
+        {
+            var name = other!.Title;
+            CopyToOtherPaneMenuItem.Text = $"Copy to “{name}”";
+            MoveToOtherPaneMenuItem.Text = $"Move to “{name}”";
+        }
+
         CopyPathMenuItem.IsEnabled = !_contextItem.IsSample;
         RevealMenuItem.Visibility = showOperations && !_contextItem.IsSample ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -461,6 +518,32 @@ public sealed partial class FileBrowserView : UserControl
 
     private void Menu_Open(object sender, RoutedEventArgs e) => Browser?.Open(_contextItem);
     private void Menu_OpenInNewTab(object sender, RoutedEventArgs e) => Browser?.OpenInNewTab(_contextItem);
+
+    private void Menu_OpenInOtherPane(object sender, RoutedEventArgs e)
+    {
+        if (Browser is not null && _contextItem?.Model.Target is { } target)
+        {
+            _main.OpenInOtherPane(Browser, target);
+        }
+    }
+
+    private void Menu_CopyToOtherPane(object sender, RoutedEventArgs e) => _ = SendToOtherPaneAsync(move: false);
+    private void Menu_MoveToOtherPane(object sender, RoutedEventArgs e) => _ = SendToOtherPaneAsync(move: true);
+
+    private async Task SendToOtherPaneAsync(bool move)
+    {
+        if (Browser is null || _main.OtherPane(Browser) is not { CurrentLocation.Path: { } destination } other)
+        {
+            return;
+        }
+
+        var paths = Browser.SelectedPaths;
+        if (paths.Count > 0)
+        {
+            // The destination pane runs the operation so the new items end up selected there.
+            await other.TransferAsync(paths, destination, move);
+        }
+    }
 
     private async void Menu_TogglePin(object sender, RoutedEventArgs e)
     {

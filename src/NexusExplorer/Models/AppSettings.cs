@@ -14,9 +14,21 @@ public sealed class AppSettings
     public bool IsInspectorOpen { get; set; } = true;
     public ViewMode DefaultViewMode { get; set; } = ViewMode.Details;
 
+    /// <summary>Width of the details and preview pane, in device-independent pixels.</summary>
+    public double InspectorWidth { get; set; } = 340;
+
+    /// <summary>Share of the content area given to the left pane in dual-pane mode (0.2 to 0.8).</summary>
+    public double DualPaneSplit { get; set; } = 0.5;
+
     // Browsing
     /// <summary>Show items marked hidden or system (off by default, like Windows Explorer).</summary>
     public bool ShowHiddenItems { get; set; }
+
+    /// <summary>Show image, video, PDF and album-art thumbnails in grid view.</summary>
+    public bool ShowThumbnails { get; set; } = true;
+
+    /// <summary>Start media previews automatically when a video or song is selected.</summary>
+    public bool AutoPlayMediaPreview { get; set; }
 
     // Session
     public bool RestoreTabsOnLaunch { get; set; } = true;

@@ -1,4 +1,4 @@
-# NEXUS Explorer — Architecture (Milestone 3)
+# NEXUS Explorer — Architecture (Milestone 4)
 
 ## Repository
 
@@ -31,13 +31,14 @@ Better explorer/
 ```
 Views (XAML, code-behind only for UI plumbing)
   │ x:Bind
-ViewModels ── MainViewModel ─┬─ FileBrowserViewModel (one per tab)
+ViewModels ── MainViewModel ─┬─ FileBrowserViewModel (one per tab, plus an optional second pane)
                              ├─ NavigationViewModel (sidebar)
                              ├─ InspectorViewModel
                              └─ HomeViewModel
   │ constructor injection
 Services ── INavigationService, IFileSystemService, IMetadataStore, ISettingsService,
-            IThemeService, IShortcutService, INotificationService, IAppLogger
+            IThemeService, IShortcutService, INotificationService, IAppLogger,
+            IFileOperationService, IFileClipboardService, IThumbnailService, IPreviewService
   │
 Platform ── DriveInfo, SHGetKnownFolderPath, SQLite, %LocalAppData%\NexusExplorer
 ```
@@ -73,6 +74,22 @@ Platform ── DriveInfo, SHGetKnownFolderPath, SQLite, %LocalAppData%\NexusExp
   `NexusExplorer.Paths` text format (fast path inside the app). Folder item templates and the list
   background are drop targets. The operation follows Explorer (same drive moves, other drive
   copies, Shift/Ctrl override); drops onto the item itself or its own folder are refused.
+- **Dual pane**: a tab is a `FileBrowserViewModel`; in dual-pane mode it owns a second one in
+  `SecondaryPane` (created, disposed and persisted by `MainViewModel`, saved as
+  `TabItem.SecondaryLocationKey`). `MainViewModel.ActivePane` is the pane the toolbar, status bar,
+  sidebar sync, inspector and shortcuts act on; a `FileBrowserView` calls `ActivatePane` on pointer
+  press or focus. `OtherPane` and `OpenInOtherPane` back the "to other pane" commands, which run the
+  transfer on the destination pane so the new items are selected there.
+- **Previews**: `IPreviewService` turns a `FileItem` into a `PreviewContent` subtype (`ImagePreview`,
+  `TextPreview`, `PdfPreview`, `MediaPreview`, `ArchivePreview`, `FolderPreview`, `ThumbnailPreview`,
+  `NoPreview`) plus extra metadata rows. `InspectorViewModel` debounces (140 ms), cancels stale
+  requests and keeps the preview across live reloads when path, size and date are unchanged.
+  `InspectorView` shows one host per subtype and owns the `MediaPlayerElement` (created per preview,
+  stopped and released on change so files are not left locked). PDFs use `Windows.Data.Pdf`.
+- **Thumbnails**: `IThumbnailService` wraps `StorageFile.GetThumbnailAsync` (shell thumbnail cache),
+  4 concurrent requests, an LRU of 600 images keyed by path + modified time + size. Generic type
+  icons are discarded so the app's own glyphs are used. Grid view asks for thumbnails from
+  `ContainerContentChanging`, so only realized tiles load.
 - **Planned features** are listed once in `FeatureCatalog`; disabled menu items and
   "coming later" notifications read their milestone from there.
 
@@ -80,7 +97,7 @@ Platform ── DriveInfo, SHGetKnownFolderPath, SQLite, %LocalAppData%\NexusExp
 
 | Data | Where | Format |
 | --- | --- | --- |
-| Theme, accent, view mode, layout, window size, open tabs | `%LocalAppData%\NexusExplorer\settings.json` | JSON, atomic write (temp file + replace) |
+| Theme, accent, view mode, layout (pane widths, dual-pane split), window size, open tabs and their second panes | `%LocalAppData%\NexusExplorer\settings.json` | JSON, atomic write (temp file + replace) |
 | Favorites, recent locations | `%LocalAppData%\NexusExplorer\nexus.db` | SQLite, WAL, migrations via `PRAGMA user_version` |
 | Logs | `%LocalAppData%\NexusExplorer\logs\nexus-YYYYMMDD.log` | text |
 
@@ -97,6 +114,5 @@ then re-applies the theme so built-in WinUI controls pick it up.
 
 | Milestone | Hook |
 | --- | --- |
-| M4 preview / dual pane | `InspectorViewModel` preview slot; `MainViewModel` can host a second `FileBrowserViewModel` |
 | M5 search | `IMetadataStore` migrations (index tables) |
 | M6 | settings model and shortcut registry are data-driven |

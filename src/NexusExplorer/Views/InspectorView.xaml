@@ -4,6 +4,7 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:helpers="using:NexusExplorer.Helpers"
+  xmlns:local="using:NexusExplorer.Views"
   xmlns:models="using:NexusExplorer.Models">
 
   <Border
@@ -31,20 +32,128 @@
 
       <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="18,4,18,18" Spacing="16">
-          <!-- Preview placeholder (rich previews: Milestone 4) -->
-          <Border Height="160" Background="{x:Bind ViewModel.TintBrush, Mode=OneWay}" CornerRadius="10">
-            <Grid>
-              <FontIcon FontSize="52" Foreground="{x:Bind ViewModel.AccentBrush, Mode=OneWay}" Glyph="{x:Bind ViewModel.Glyph, Mode=OneWay}" />
-              <TextBlock
-                Margin="0,0,0,10"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Bottom"
-                FontSize="11"
-                Style="{StaticResource NexusTertiaryTextStyle}"
-                Text="{x:Bind ViewModel.PreviewNote}"
-                Visibility="{x:Bind helpers:XamlHelpers.Show(ViewModel.ShowPreviewNote), Mode=OneWay}" />
+          <!--
+            Preview. InspectorView.xaml.cs shows exactly one of the hosts below depending on
+            ViewModel.Preview (image, PDF, media, text, archive/folder list); the glyph is the fallback.
+          -->
+          <Grid
+            x:Name="PreviewFrame"
+            MinHeight="168"
+            Background="{x:Bind ViewModel.TintBrush, Mode=OneWay}"
+            CornerRadius="10">
+            <FontIcon
+              x:Name="PreviewGlyph"
+              FontSize="52"
+              Foreground="{x:Bind ViewModel.AccentBrush, Mode=OneWay}"
+              Glyph="{x:Bind ViewModel.Glyph, Mode=OneWay}" />
+            <TextBlock
+              x:Name="PreviewMessage"
+              Margin="12,0,12,10"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Bottom"
+              FontSize="11"
+              Style="{StaticResource NexusTertiaryTextStyle}"
+              TextAlignment="Center"
+              TextWrapping="Wrap"
+              Visibility="Collapsed" />
+            <ProgressRing
+              Width="22"
+              Height="22"
+              Margin="0,0,10,10"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Bottom"
+              IsActive="{x:Bind ViewModel.IsPreviewLoading, Mode=OneWay}" />
+
+            <!-- Image / shell thumbnail -->
+            <Image
+              x:Name="PreviewImage"
+              MaxHeight="440"
+              Stretch="Uniform"
+              Visibility="Collapsed" />
+
+            <!-- PDF: rendered page + pager -->
+            <Grid x:Name="PdfHost" RowSpacing="6" Visibility="Collapsed" Padding="8">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Border Background="White" CornerRadius="4" HorizontalAlignment="Center">
+                <Image MaxHeight="460" Source="{x:Bind ViewModel.PdfPageImage, Mode=OneWay}" Stretch="Uniform" />
+              </Border>
+              <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsPdfPageLoading, Mode=OneWay}" />
+              <Grid Grid.Row="1" ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button AutomationProperties.Name="Previous page" Command="{x:Bind ViewModel.PreviousPdfPageCommand}" Style="{StaticResource NexusIconButtonStyle}" ToolTipService.ToolTip="Previous page">
+                  <FontIcon FontSize="12" Glyph="&#xE76B;" />
+                </Button>
+                <TextBlock Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.PdfPageText, Mode=OneWay}" />
+                <Button Grid.Column="2" AutomationProperties.Name="Next page" Command="{x:Bind ViewModel.NextPdfPageCommand}" Style="{StaticResource NexusIconButtonStyle}" ToolTipService.ToolTip="Next page">
+                  <FontIcon FontSize="12" Glyph="&#xE76C;" />
+                </Button>
+              </Grid>
             </Grid>
-          </Border>
+
+            <!-- Audio / video: the MediaPlayerElement is created on demand in code -->
+            <Grid x:Name="MediaHost" MinHeight="168" Visibility="Collapsed" />
+
+            <!-- Text and source code -->
+            <Grid x:Name="TextHost" Visibility="Collapsed">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
+              <Grid Padding="12,8,12,6">
+                <TextBlock x:Name="TextLanguage" FontSize="10" FontWeight="SemiBold" CharacterSpacing="60" Style="{StaticResource NexusTertiaryTextStyle}" />
+                <TextBlock x:Name="TextTruncated" HorizontalAlignment="Right" FontSize="10" Style="{StaticResource NexusTertiaryTextStyle}" Text="Showing the start of the file" />
+              </Grid>
+              <ScrollViewer
+                Grid.Row="1"
+                Height="340"
+                Padding="12,0,12,12"
+                HorizontalScrollBarVisibility="Auto"
+                HorizontalScrollMode="Auto"
+                VerticalScrollBarVisibility="Auto">
+                <TextBlock
+                  x:Name="TextContent"
+                  FontFamily="Cascadia Mono, Consolas, Courier New"
+                  FontSize="11.5"
+                  IsTextSelectionEnabled="True"
+                  Style="{StaticResource NexusBodyTextStyle}"
+                  TextWrapping="NoWrap" />
+              </ScrollViewer>
+            </Grid>
+
+            <!-- Archive entries / folder contents -->
+            <Grid x:Name="EntriesHost" Visibility="Collapsed">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
+              <TextBlock x:Name="EntriesHeader" Margin="12,8,12,4" FontSize="10" FontWeight="SemiBold" CharacterSpacing="60" Style="{StaticResource NexusTertiaryTextStyle}" />
+              <ScrollViewer Grid.Row="1" MaxHeight="320" Padding="6,0,6,8" VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="EntriesList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:PreviewEntry">
+                      <Grid Padding="6,3" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon FontSize="12" Foreground="{ThemeResource NexusTextSecondaryBrush}" Glyph="{x:Bind Glyph}" />
+                        <TextBlock Grid.Column="1" FontSize="12" Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
+                        <TextBlock Grid.Column="2" FontSize="11" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind Detail}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Grid>
+          </Grid>
 
           <StackPanel Spacing="4">
             <TextBlock

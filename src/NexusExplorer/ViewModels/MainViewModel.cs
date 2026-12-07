@@ -78,6 +78,21 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial FileBrowserViewModel? SelectedTab { get; set; }
 
+    /// <summary>
+    /// The pane the toolbar, status bar, inspector and shortcuts act on: the selected tab, or its
+    /// second pane when that one was clicked or focused last.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSecondaryActive))]
+    public partial FileBrowserViewModel? ActivePane { get; set; }
+
+    /// <summary>The selected tab's second pane, or null when the tab shows one pane.</summary>
+    public FileBrowserViewModel? SecondaryPane => SelectedTab?.SecondaryPane;
+
+    public bool IsDualPane => SecondaryPane is not null;
+
+    public bool IsSecondaryActive => ActivePane is not null && ReferenceEquals(ActivePane, SecondaryPane);
+
     [ObservableProperty]
     public partial bool IsSidebarOpen { get; set; }
 
@@ -91,7 +106,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string ThemeGlyph => _theme.EffectiveTheme == ElementTheme.Dark ? "" : "";
     public string ThemeToolTip => "Toggle light / dark theme (Ctrl+Shift+L)";
-    public string VersionText => "NEXUS Explorer 0.1.0  ·  Milestone 1";
+    public string VersionText => "NEXUS Explorer 0.4.0  ·  Milestone 4";
     public string DataFolderText => AppPaths.DataDirectory;
 
     public int ThemeIndex
@@ -131,7 +146,12 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 if (_navigation.TryResolve(saved.LocationKey) is { } location)
                 {
-                    AddTab(location, saved.ViewMode, select: false);
+                    var tab = AddTab(location, saved.ViewMode, select: false);
+                    if (saved.SecondaryLocationKey is { } secondaryKey && _navigation.TryResolve(secondaryKey) is { } secondary)
+                    {
+                        tab.SecondaryPane = CreatePane(secondary, saved.SecondaryViewMode);
+                    }
+
                     restored = true;
                 }
             }
@@ -162,7 +182,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void SaveSession()
     {
-        _settings.Current.Tabs = Tabs.Select(t => new TabItem(t.CurrentLocation.Key, t.ViewMode)).ToList();
+        _settings.Current.Tabs = Tabs.Select(Describe).ToList();
         _settings.Current.SelectedTabIndex = SelectedTab is null ? 0 : Math.Max(0, Tabs.IndexOf(SelectedTab));
         _settings.Current.IsSidebarOpen = IsSidebarOpen;
         _settings.Current.IsInspectorOpen = IsInspectorOpen;
@@ -177,21 +197,23 @@ public sealed partial class MainViewModel : ObservableObject
         ["tab.reopen"] = ReopenClosedTabCommand,
         ["tab.next"] = NextTabCommand,
         ["tab.previous"] = PreviousTabCommand,
-        ["nav.back"] = new RelayCommand(() => Execute(SelectedTab?.GoBackCommand)),
-        ["nav.forward"] = new RelayCommand(() => Execute(SelectedTab?.GoForwardCommand)),
-        ["nav.up"] = new RelayCommand(() => Execute(SelectedTab?.GoUpCommand)),
+        ["nav.back"] = new RelayCommand(() => Execute(ActivePane?.GoBackCommand)),
+        ["nav.forward"] = new RelayCommand(() => Execute(ActivePane?.GoForwardCommand)),
+        ["nav.up"] = new RelayCommand(() => Execute(ActivePane?.GoUpCommand)),
         ["nav.refresh"] = RefreshAllCommand,
-        ["nav.home"] = new RelayCommand(() => Execute(SelectedTab?.GoHomeCommand)),
+        ["nav.home"] = new RelayCommand(() => Execute(ActivePane?.GoHomeCommand)),
         ["search.focus"] = new RelayCommand(() => FocusSearchRequested?.Invoke(this, EventArgs.Empty)),
-        ["view.grid"] = new RelayCommand(() => SelectedTab?.ShowGrid()),
-        ["view.list"] = new RelayCommand(() => SelectedTab?.ShowList()),
-        ["view.details"] = new RelayCommand(() => SelectedTab?.ShowDetails()),
+        ["view.grid"] = new RelayCommand(() => ActivePane?.ShowGrid()),
+        ["view.list"] = new RelayCommand(() => ActivePane?.ShowList()),
+        ["view.details"] = new RelayCommand(() => ActivePane?.ShowDetails()),
         ["layout.sidebar"] = ToggleSidebarCommand,
         ["layout.inspector"] = ToggleInspectorCommand,
         ["theme.toggle"] = ToggleThemeCommand,
         ["view.hidden"] = ToggleHiddenItemsCommand,
         ["file.newfolder"] = NewFolderCommand,
         ["help.shortcuts"] = ShowShortcutsCommand,
+        ["layout.dualpane"] = ToggleDualPaneCommand,
+        ["layout.switchpane"] = new RelayCommand(SwitchPane),
     };
 
     // ----- Tabs -------------------------------------------------------------------------
@@ -199,7 +221,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void NewTab() => AddTab(_navigation.Home, null, select: true);
 
-    public void OpenInNewTab(Location location) => AddTab(location, SelectedTab?.ViewMode, select: true);
+    public void OpenInNewTab(Location location) => AddTab(location, ActivePane?.ViewMode, select: true);
 
     [RelayCommand]
     private void CloseCurrentTab()
@@ -218,7 +240,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        _closedTabs.Push(new TabItem(tab.CurrentLocation.Key, tab.ViewMode));
+        _closedTabs.Push(Describe(tab));
         Detach(tab);
 
         if (Tabs.Count == 1)
@@ -251,6 +273,11 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var index = Tabs.IndexOf(tab);
         var copy = CreateTab(tab.CurrentLocation, tab.ViewMode);
+        if (tab.SecondaryPane is { } secondary)
+        {
+            copy.SecondaryPane = CreatePane(secondary.CurrentLocation, secondary.ViewMode);
+        }
+
         Tabs.Insert(index + 1, copy);
         SelectedTab = copy;
     }
@@ -262,7 +289,13 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (_navigation.TryResolve(closed.LocationKey) is { } location)
             {
-                AddTab(location, closed.ViewMode, select: true);
+                var tab = AddTab(location, closed.ViewMode, select: false);
+                if (closed.SecondaryLocationKey is { } key && _navigation.TryResolve(key) is { } secondary)
+                {
+                    tab.SecondaryPane = CreatePane(secondary, closed.SecondaryViewMode);
+                }
+
+                SelectedTab = tab;
                 return;
             }
         }
@@ -285,7 +318,7 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedTab = Tabs[index];
     }
 
-    private void AddTab(Location location, ViewMode? viewMode, bool select)
+    private FileBrowserViewModel AddTab(Location location, ViewMode? viewMode, bool select)
     {
         var tab = CreateTab(location, viewMode);
         Tabs.Add(tab);
@@ -293,9 +326,20 @@ public sealed partial class MainViewModel : ObservableObject
         {
             SelectedTab = tab;
         }
+
+        return tab;
     }
 
-    private FileBrowserViewModel CreateTab(Location location, ViewMode? viewMode)
+    private static TabItem Describe(FileBrowserViewModel tab) => new(
+        tab.CurrentLocation.Key,
+        tab.ViewMode,
+        tab.SecondaryPane?.CurrentLocation.Key,
+        tab.SecondaryPane?.ViewMode);
+
+    private FileBrowserViewModel CreateTab(Location location, ViewMode? viewMode) => CreatePane(location, viewMode);
+
+    /// <summary>Creates a browser (a tab's main pane or its second pane) and starts loading it.</summary>
+    private FileBrowserViewModel CreatePane(Location location, ViewMode? viewMode)
     {
         var tab = _browserFactory();
         if (viewMode is { } mode)
@@ -311,6 +355,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void Detach(FileBrowserViewModel tab)
     {
+        if (tab.SecondaryPane is { } secondary)
+        {
+            tab.SecondaryPane = null;
+            Detach(secondary);
+        }
+
         tab.Navigated -= OnTabNavigated;
         tab.OpenInNewTabRequested -= OnOpenInNewTabRequested;
         tab.Dispose();
@@ -318,11 +368,117 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnSelectedTabChanged(FileBrowserViewModel? value)
     {
-        Inspector.Attach(value);
-        Sidebar.Sync(value?.CurrentLocation);
+        OnPropertyChanged(nameof(SecondaryPane));
+        OnPropertyChanged(nameof(IsDualPane));
+        ActivePane = value;
         if (value?.IsHome == true)
         {
             _ = Home.LoadAsync();
+        }
+    }
+
+    partial void OnActivePaneChanged(FileBrowserViewModel? value)
+    {
+        Inspector.Attach(value);
+        Sidebar.Sync(value?.CurrentLocation);
+        ActivePaneChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Raised after <see cref="ActivePane"/> changes (the window re-syncs the search box).</summary>
+    public event EventHandler? ActivePaneChanged;
+
+    // ----- Dual pane ------------------------------------------------------------------------
+
+    /// <summary>Shows or hides the selected tab's second pane (Ctrl+Shift+D).</summary>
+    [RelayCommand]
+    private void ToggleDualPane()
+    {
+        if (SelectedTab is not { } tab)
+        {
+            return;
+        }
+
+        if (tab.SecondaryPane is not null)
+        {
+            CloseSecondaryPane();
+            return;
+        }
+
+        // The new pane starts where the current one is, like "Open in new pane" in Files.
+        tab.SecondaryPane = CreatePane(tab.CurrentLocation, tab.ViewMode);
+        OnPropertyChanged(nameof(SecondaryPane));
+        OnPropertyChanged(nameof(IsDualPane));
+        ActivePane = tab.SecondaryPane;
+    }
+
+    [RelayCommand]
+    private void CloseSecondaryPane()
+    {
+        if (SelectedTab is not { SecondaryPane: { } secondary } tab)
+        {
+            return;
+        }
+
+        tab.SecondaryPane = null;
+        if (ReferenceEquals(ActivePane, secondary))
+        {
+            ActivePane = tab;
+        }
+
+        Detach(secondary);
+        OnPropertyChanged(nameof(SecondaryPane));
+        OnPropertyChanged(nameof(IsDualPane));
+    }
+
+    /// <summary>Moves focus to the other pane (F6).</summary>
+    private void SwitchPane()
+    {
+        if (SelectedTab is { SecondaryPane: { } secondary } tab)
+        {
+            ActivePane = ReferenceEquals(ActivePane, secondary) ? tab : secondary;
+            FocusPaneRequested?.Invoke(this, ActivePane);
+        }
+    }
+
+    /// <summary>Raised when keyboard focus should move into a pane's item list.</summary>
+    public event EventHandler<FileBrowserViewModel?>? FocusPaneRequested;
+
+    /// <summary>Called by a pane when it is clicked or receives focus.</summary>
+    public void ActivatePane(FileBrowserViewModel? pane)
+    {
+        if (pane is not null && (ReferenceEquals(pane, SelectedTab) || ReferenceEquals(pane, SecondaryPane)))
+        {
+            ActivePane = pane;
+        }
+    }
+
+    /// <summary>The pane next to <paramref name="pane"/> in dual-pane mode, otherwise null.</summary>
+    public FileBrowserViewModel? OtherPane(FileBrowserViewModel? pane)
+    {
+        if (SelectedTab is not { SecondaryPane: { } secondary } tab || pane is null)
+        {
+            return null;
+        }
+
+        return ReferenceEquals(pane, tab) ? secondary : ReferenceEquals(pane, secondary) ? tab : null;
+    }
+
+    /// <summary>Opens a folder in the other pane, creating the second pane if needed.</summary>
+    public void OpenInOtherPane(FileBrowserViewModel source, Location location)
+    {
+        if (OtherPane(source) is { } other)
+        {
+            _ = other.NavigateAsync(location);
+            ActivePane = other;
+            return;
+        }
+
+        if (SelectedTab is { } tab && ReferenceEquals(source, tab))
+        {
+            tab.SecondaryPane = CreatePane(location, tab.ViewMode);
+            OnPropertyChanged(nameof(SecondaryPane));
+            OnPropertyChanged(nameof(IsDualPane));
+            ActivePane = tab.SecondaryPane;
         }
     }
 
@@ -330,7 +486,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void OnTabNavigated(object? sender, Location location)
     {
-        if (ReferenceEquals(sender, SelectedTab))
+        if (ReferenceEquals(sender, ActivePane))
         {
             Sidebar.Sync(location);
         }
@@ -351,9 +507,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void NavigateSidebar(NavigationItem? item)
     {
-        if (item is not null && SelectedTab is not null && !item.Location.IsSameAs(SelectedTab.CurrentLocation))
+        if (item is not null && ActivePane is not null && !item.Location.IsSameAs(ActivePane.CurrentLocation))
         {
-            _ = SelectedTab.NavigateAsync(item.Location);
+            _ = ActivePane.NavigateAsync(item.Location);
         }
     }
 
@@ -361,9 +517,9 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task RefreshAll()
     {
         await Sidebar.LoadDrivesAsync();
-        if (SelectedTab is not null)
+        if (ActivePane is not null)
         {
-            await SelectedTab.RefreshCommand.ExecuteAsync(null);
+            await ActivePane.RefreshCommand.ExecuteAsync(null);
         }
     }
 
@@ -443,6 +599,53 @@ public sealed partial class MainViewModel : ObservableObject
 
     private bool _showHiddenItems;
 
+    /// <summary>Every open browser: each tab's main pane and, in dual-pane mode, its second pane.</summary>
+    private IEnumerable<FileBrowserViewModel> AllPanes =>
+        Tabs.SelectMany(t => t.SecondaryPane is { } secondary ? new[] { t, secondary } : new[] { t });
+
+    private void RefreshPhysicalPanes()
+    {
+        foreach (var pane in AllPanes.Where(p => p.CurrentLocation.IsPhysical).ToList())
+        {
+            _ = pane.RefreshCommand.ExecuteAsync(null);
+        }
+    }
+
+    /// <summary>Show photo, video, PDF and album-art thumbnails in grid view.</summary>
+    public bool ShowThumbnails
+    {
+        get => _settings.Current.ShowThumbnails;
+        set
+        {
+            if (_settings.Current.ShowThumbnails == value)
+            {
+                return;
+            }
+
+            _settings.Current.ShowThumbnails = value;
+            _settings.Save();
+            OnPropertyChanged();
+            RefreshPhysicalPanes(); // new item objects pick up (or drop) thumbnails
+        }
+    }
+
+    /// <summary>Start audio and video previews automatically.</summary>
+    public bool AutoPlayMediaPreview
+    {
+        get => _settings.Current.AutoPlayMediaPreview;
+        set
+        {
+            if (_settings.Current.AutoPlayMediaPreview == value)
+            {
+                return;
+            }
+
+            _settings.Current.AutoPlayMediaPreview = value;
+            _settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>Show hidden and system items in folder listings. Applies to every open tab.</summary>
     public bool ShowHiddenItems
     {
@@ -456,10 +659,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             _settings.Current.ShowHiddenItems = value;
             _settings.Save();
-            foreach (var tab in Tabs.Where(t => t.CurrentLocation.IsPhysical))
-            {
-                _ = tab.RefreshCommand.ExecuteAsync(null);
-            }
+            RefreshPhysicalPanes();
         }
     }
 
@@ -467,7 +667,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void ToggleHiddenItems() => ShowHiddenItems = !ShowHiddenItems;
 
     [RelayCommand]
-    private Task NewFolder() => SelectedTab?.CreateFolderAsync() ?? Task.CompletedTask;
+    private Task NewFolder() => ActivePane?.CreateFolderAsync() ?? Task.CompletedTask;
 
     [RelayCommand]
     private void ToggleTheme()

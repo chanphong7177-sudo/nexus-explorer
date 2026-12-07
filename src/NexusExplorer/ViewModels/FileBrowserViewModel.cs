@@ -113,6 +113,12 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
+    /// <summary>
+    /// The second pane shown next to this one when the tab is in dual-pane mode. Owned and disposed
+    /// by <see cref="MainViewModel"/>; always null on a second pane itself.
+    /// </summary>
+    public FileBrowserViewModel? SecondaryPane { get; set; }
+
     public string Title => CurrentLocation.Title;
     public string Glyph => CurrentLocation.Glyph;
     public string LocationPath => CurrentLocation.Path ?? CurrentLocation.Title;

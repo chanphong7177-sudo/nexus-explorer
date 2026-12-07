@@ -1,20 +1,44 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media;
 
 namespace NexusExplorer.ViewModels;
 
-/// <summary>Right-hand details panel: describes the selection, or the current folder when nothing is selected.</summary>
+/// <summary>
+/// Right-hand details and preview pane: describes the selection, or the current folder when nothing
+/// is selected. For a single file or folder it also loads a rich preview (image, text, PDF, media,
+/// archive or folder contents) in the background, a short moment after the selection settles.
+/// </summary>
 public sealed partial class InspectorViewModel : ObservableObject
 {
-    private FileBrowserViewModel? _browser;
+    /// <summary>Wait this long after the selection changes before loading a preview, so arrowing through a folder stays fast.</summary>
+    private static readonly TimeSpan PreviewDelay = TimeSpan.FromMilliseconds(140);
 
-    public InspectorViewModel()
+    private readonly IPreviewService _previews;
+    private readonly ISettingsService _settings;
+    private readonly DispatcherQueueTimer _previewTimer;
+    private FileBrowserViewModel? _browser;
+    private CancellationTokenSource? _previewCts;
+    private FileItem? _pendingPreviewItem;
+    private string? _previewKey;
+    private int _baseRowCount;
+
+    public InspectorViewModel(IPreviewService previews, ISettingsService settings)
     {
+        _previews = previews;
+        _settings = settings;
+        _previewTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _previewTimer.Interval = PreviewDelay;
+        _previewTimer.IsRepeating = false;
+        _previewTimer.Tick += (_, _) => _ = LoadPreviewAsync();
+
         Title = string.Empty;
         Subtitle = string.Empty;
-        Glyph = "";
+        Glyph = "\uE8B7";
         ModeLabel = string.Empty;
         AccentBrush = FileVisuals.Brush(FileCategory.Folder);
         TintBrush = FileVisuals.TintBrush(FileCategory.Folder);
+        Preview = NoPreview.Instance;
+        PdfPageText = string.Empty;
     }
 
     public ObservableCollection<MetadataRow> Rows { get; } = [];
@@ -27,12 +51,29 @@ public sealed partial class InspectorViewModel : ObservableObject
     [ObservableProperty] public partial SolidColorBrush TintBrush { get; set; }
     [ObservableProperty] public partial bool IsSample { get; set; }
     [ObservableProperty] public partial bool IsLive { get; set; }
-    [ObservableProperty] public partial bool ShowPreviewNote { get; set; }
 
-    public string PreviewNote => FeatureCatalog.RichPreview.ToolTip;
+    /// <summary>The current preview. <see cref="NoPreview"/> shows the large type glyph instead.</summary>
+    [ObservableProperty] public partial PreviewContent Preview { get; set; }
+
+    [ObservableProperty] public partial bool IsPreviewLoading { get; set; }
+
+    // PDF paging
+    [ObservableProperty] public partial ImageSource? PdfPageImage { get; set; }
+    [ObservableProperty] public partial uint PdfPageIndex { get; set; }
+    [ObservableProperty] public partial string PdfPageText { get; set; }
+    [ObservableProperty] public partial bool IsPdfPageLoading { get; set; }
+
+    /// <summary>Start audio and video previews without pressing play.</summary>
+    public bool AutoPlayMedia => _settings.Current.AutoPlayMediaPreview;
 
     public void Attach(FileBrowserViewModel? browser)
     {
+        if (ReferenceEquals(_browser, browser))
+        {
+            Refresh();
+            return;
+        }
+
         if (_browser is not null)
         {
             _browser.SelectionChanged -= OnBrowserChanged;
@@ -57,6 +98,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         Rows.Clear();
         if (_browser is null)
         {
+            SchedulePreview(null);
             return;
         }
 
@@ -64,14 +106,145 @@ public sealed partial class InspectorViewModel : ObservableObject
         if (selection.Count == 1)
         {
             DescribeItem(selection[0]);
+            SchedulePreview(selection[0].Model);
         }
         else if (selection.Count > 1)
         {
             DescribeMany(selection);
+            SchedulePreview(null);
         }
         else
         {
             DescribeLocation(_browser);
+            SchedulePreview(null);
+        }
+
+        _baseRowCount = Rows.Count;
+        if (_previewKey is not null && Preview is { Details.Count: > 0 } current && !IsPreviewLoading)
+        {
+            AppendDetails(current);
+        }
+    }
+
+    // ----- Preview ------------------------------------------------------------------------------
+
+    private static string KeyFor(FileItem item) => $"{item.FullPath}|{item.DateModified?.UtcTicks}|{item.SizeBytes}";
+
+    private void SchedulePreview(FileItem? item)
+    {
+        var wantsPreview = item is { IsSample: false, Kind: FileItemKind.File or FileItemKind.Folder };
+        var key = wantsPreview ? KeyFor(item!) : null;
+
+        // Live reloads re-create the item objects: keep the preview if it is the same file, unchanged.
+        if (key is not null && key == _previewKey)
+        {
+            return;
+        }
+
+        _previewTimer.Stop();
+        _previewCts?.Cancel();
+        _previewCts = null;
+        _previewKey = key;
+        _pendingPreviewItem = wantsPreview ? item : null;
+        PdfPageImage = null;
+        PdfPageText = string.Empty;
+
+        if (!wantsPreview)
+        {
+            IsPreviewLoading = false;
+            Preview = NoPreview.Instance;
+            return;
+        }
+
+        IsPreviewLoading = true;
+        Preview = NoPreview.Instance;
+        _previewTimer.Start();
+    }
+
+    private async Task LoadPreviewAsync()
+    {
+        if (_pendingPreviewItem is not { } item)
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _previewCts = cts;
+        var key = _previewKey;
+        try
+        {
+            var content = await _previews.GetPreviewAsync(item, cts.Token);
+            if (cts.IsCancellationRequested || key != _previewKey)
+            {
+                return;
+            }
+
+            Preview = content;
+            IsPreviewLoading = false;
+            AppendDetails(content);
+
+            if (content is PdfPreview pdf)
+            {
+                await ShowPdfPageAsync(pdf, 0);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_previewCts, cts))
+            {
+                IsPreviewLoading = false;
+            }
+        }
+    }
+
+    private void AppendDetails(PreviewContent content)
+    {
+        // Rows from the preview (dimensions, duration, ...) go before the trailing "Data source" row.
+        while (Rows.Count > _baseRowCount)
+        {
+            Rows.RemoveAt(Rows.Count - 1);
+        }
+
+        var insertAt = Rows.Count > 0 && Rows[^1].Label == "Data source" ? Rows.Count - 1 : Rows.Count;
+        foreach (var row in content.Details)
+        {
+            if (!Rows.Any(r => r.Label == row.Label))
+            {
+                Rows.Insert(insertAt++, row);
+            }
+        }
+    }
+
+    [RelayCommand]
+    private Task NextPdfPage() => Preview is PdfPreview pdf && PdfPageIndex + 1 < pdf.PageCount ? ShowPdfPageAsync(pdf, PdfPageIndex + 1) : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task PreviousPdfPage() => Preview is PdfPreview pdf && PdfPageIndex > 0 ? ShowPdfPageAsync(pdf, PdfPageIndex - 1) : Task.CompletedTask;
+
+    private async Task ShowPdfPageAsync(PdfPreview pdf, uint index)
+    {
+        var token = _previewCts?.Token ?? CancellationToken.None;
+        IsPdfPageLoading = true;
+        try
+        {
+            // Render at roughly twice the pane width so text stays sharp on high-DPI screens.
+            var width = (uint)Math.Clamp(_settings.Current.InspectorWidth * 2, 400, 1600);
+            var image = await _previews.RenderPdfPageAsync(pdf.Document, index, width, token);
+            if (!ReferenceEquals(Preview, pdf) || token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            PdfPageImage = image;
+            PdfPageIndex = index;
+            PdfPageText = $"Page {index + 1:N0} of {pdf.PageCount:N0}";
+        }
+        finally
+        {
+            IsPdfPageLoading = false;
         }
     }
 
@@ -86,7 +259,6 @@ public sealed partial class InspectorViewModel : ObservableObject
         TintBrush = vm.TintBrush;
         IsSample = item.IsSample;
         IsLive = !item.IsSample;
-        ShowPreviewNote = item.Kind == FileItemKind.File;
 
         switch (item.Kind)
         {
@@ -139,7 +311,6 @@ public sealed partial class InspectorViewModel : ObservableObject
         TintBrush = FileVisuals.TintBrush(FileCategory.Drive);
         IsSample = selection.Any(i => i.IsSample);
         IsLive = !IsSample;
-        ShowPreviewNote = false;
 
         Add("Files", files.ToString("N0"));
         Add("Folders", containers.ToString("N0"));
@@ -171,7 +342,6 @@ public sealed partial class InspectorViewModel : ObservableObject
         TintBrush = FileVisuals.TintBrush(category);
         IsSample = browser.IsSampleData;
         IsLive = !browser.IsSampleData;
-        ShowPreviewNote = false;
 
         if (location.Kind != LocationKind.Home)
         {

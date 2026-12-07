@@ -16,7 +16,13 @@ public static class FileVisuals
             return target.Glyph;
         }
 
-        return item.Category switch
+        return Glyph(item.Category);
+    }
+
+    /// <summary>Glyph for a category (used where there is no <see cref="FileItem"/>, such as archive entries).</summary>
+    public static string Glyph(FileCategory category)
+    {
+        return category switch
         {
             FileCategory.Folder => "",
             FileCategory.Drive => "",

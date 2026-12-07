@@ -13,12 +13,6 @@ public sealed record PlannedFeature(string Name, int Milestone, string Descripti
 /// </summary>
 public static class FeatureCatalog
 {
-    public static readonly PlannedFeature RichPreview = new(
-        "Rich previews", 4, "Image, video, document and text previews with thumbnails arrive in Milestone 4.");
-
-    public static readonly PlannedFeature DualPane = new(
-        "Dual-pane browsing", 4, "Side-by-side panes arrive in Milestone 4.");
-
     public static readonly PlannedFeature AdvancedSearch = new(
         "Advanced search", 5,
         "The search box currently filters the visible folder by name. Indexed, recursive search arrives in Milestone 5.");
