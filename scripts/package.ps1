@@ -55,15 +55,24 @@ $tag = "v$version"
 if ($Publish) {
     if (-not $repository) { throw 'Set <NexusUpdateRepository> in Directory.Build.props before publishing.' }
     if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'GitHub CLI not found. Install with: winget install GitHub.cli' }
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     & gh auth status *> $null
-    if ($LASTEXITCODE -ne 0) { throw 'GitHub CLI is not signed in. Run: gh auth login' }
+    $signedIn = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = $previousPreference
+    if (-not $signedIn) { throw 'GitHub CLI is not signed in. Run: gh auth login' }
     if (git -C $root status --porcelain) { throw 'There are uncommitted changes. Commit them so the release matches the source.' }
     $head = (git -C $root rev-parse HEAD).Trim()
     git -C $root fetch --quiet origin
     $onRemote = git -C $root branch -r --contains $head
     if (-not $onRemote) { throw "Commit $head is not pushed. Run: git push" }
+    # gh writes "release not found" to stderr; on Windows PowerShell 5.1 that would stop the script.
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     & gh release view $tag --repo $repository *> $null
-    if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists. Raise <Version> in Directory.Build.props first." }
+    $releaseExists = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = $previousPreference
+    if ($releaseExists) { throw "Release $tag already exists. Raise <Version> in Directory.Build.props first." }
 }
 
 $out = Join-Path $root "artifacts/package/$version"
@@ -170,8 +179,11 @@ if ($Publish) {
     $releaseNotes = if ($Notes) { $Notes } else { "NEXUS Explorer $version" }
     $releaseNotes += "`n`nDownload **$setupName** and run it. Installed copies update themselves silently when NEXUS closes."
     $releaseNotes += "`nThe files are not code-signed yet, so SmartScreen may warn: choose More info, then Run anyway."
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     & gh release create $tag $setupExe $portableZip $updateJson (Join-Path $out 'SHA256SUMS.txt') `
         --repo $repository --target $head --title "NEXUS Explorer $version" --notes $releaseNotes
+    $ErrorActionPreference = $previousPreference
     if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
     Write-Host "Published: https://github.com/$repository/releases/tag/$tag" -ForegroundColor Green
 }
