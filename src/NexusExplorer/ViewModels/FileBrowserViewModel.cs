@@ -1,10 +1,12 @@
+using Microsoft.UI.Dispatching;
+
 namespace NexusExplorer.ViewModels;
 
 /// <summary>
 /// State and behavior of one browser tab: current location, history, items, view mode,
 /// sorting, filtering and selection.
 /// </summary>
-public sealed partial class FileBrowserViewModel : ObservableObject
+public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
 {
     private readonly IFileSystemService _fileSystem;
     private readonly INavigationService _navigation;
@@ -16,6 +18,13 @@ public sealed partial class FileBrowserViewModel : ObservableObject
     private List<FileItemViewModel> _allItems = [];
     private List<FileItemViewModel> _selection = [];
     private CancellationTokenSource? _loadCts;
+
+    // Live updates: one watcher for the folder on screen, coalesced into a single silent reload.
+    private readonly DispatcherQueue _dispatcher;
+    private readonly DispatcherQueueTimer _reloadTimer;
+    private FileSystemWatcher? _watcher;
+    private string? _watchedPath;
+    private bool _disposed;
 
     public FileBrowserViewModel(
         IFileSystemService fileSystem,
@@ -34,6 +43,13 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         ViewMode = settings.Current.DefaultViewMode;
         SortField = SortField.Name;
         SearchText = string.Empty;
+
+        _dispatcher = DispatcherQueue.GetForCurrentThread()
+            ?? throw new InvalidOperationException("Browser tabs must be created on the UI thread.");
+        _reloadTimer = _dispatcher.CreateTimer();
+        _reloadTimer.Interval = TimeSpan.FromMilliseconds(350);
+        _reloadTimer.IsRepeating = false;
+        _reloadTimer.Tick += (_, _) => _ = ReloadAfterDiskChangeAsync();
     }
 
     /// <summary>Raised after a navigation completes (UI thread).</summary>
@@ -41,6 +57,9 @@ public sealed partial class FileBrowserViewModel : ObservableObject
 
     /// <summary>Raised when the selected items change.</summary>
     public event EventHandler? SelectionChanged;
+
+    /// <summary>Raised after the item list is rebuilt, so views can re-apply the selection.</summary>
+    public event EventHandler? ItemsReloaded;
 
     /// <summary>Raised when the user asks to open a location in a new tab.</summary>
     public event EventHandler<Location>? OpenInNewTabRequested;
@@ -216,7 +235,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         }
     }
 
-    /// <summary>Opens an item: containers navigate, files explain that they are sample data.</summary>
+    /// <summary>Opens an item: containers navigate in this tab, files open with their default app.</summary>
     public void Open(FileItemViewModel? item)
     {
         if (item is null)
@@ -228,9 +247,34 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         {
             _ = NavigateAsync(target);
         }
-        else if (item.IsSample)
+        else if (item.Model.Kind == FileItemKind.File)
         {
-            _notifications.ShowComingLater(FeatureCatalog.OpenFiles);
+            _ = OpenFileAsync(item.Model);
+        }
+    }
+
+    private async Task OpenFileAsync(FileItem file)
+    {
+        var result = await _fileSystem.OpenFileAsync(file.FullPath);
+        if (!result.Succeeded)
+        {
+            _notifications.Show($"Couldn’t open “{file.Name}”", result.Error ?? "Unknown error.", NotificationSeverity.Error);
+        }
+    }
+
+    /// <summary>Shows the item (or the current folder) selected in Windows Explorer.</summary>
+    public async Task RevealInExplorerAsync(FileItemViewModel? item)
+    {
+        var path = item?.Model.FullPath ?? CurrentLocation.Path;
+        if (string.IsNullOrEmpty(path) || item?.IsSample == true)
+        {
+            return;
+        }
+
+        var result = await _fileSystem.RevealInExplorerAsync(path, selectItem: item is not null);
+        if (!result.Succeeded)
+        {
+            _notifications.Show("Couldn’t open Windows Explorer", result.Error ?? "Unknown error.", NotificationSeverity.Error);
         }
     }
 
@@ -253,7 +297,11 @@ public sealed partial class FileBrowserViewModel : ObservableObject
 
     partial void OnSearchTextChanged(string value) => ApplyView();
 
-    private async Task LoadAsync(Location location, bool preserveFilter = false)
+    /// <param name="silent">
+    /// Background reload after a change on disk: no spinner, no entrance animation, no history or
+    /// "recent" bookkeeping, and the current selection is kept.
+    /// </param>
+    private async Task LoadAsync(Location location, bool preserveFilter = false, bool silent = false)
     {
         _loadCts?.Cancel();
         var cts = _loadCts = new CancellationTokenSource();
@@ -268,8 +316,18 @@ public sealed partial class FileBrowserViewModel : ObservableObject
 
         UpdateBreadcrumb();
         NotifyNavigationState();
+        if (changedLocation)
+        {
+            StopWatching();
+        }
+
+        // Reloading the same folder keeps the selection (by path, since item view models are rebuilt).
+        var keepSelection = changedLocation
+            ? null
+            : new HashSet<string>(_selection.Select(i => i.Model.FullPath), StringComparer.OrdinalIgnoreCase);
+
         ErrorMessage = null;
-        IsLoading = true;
+        IsLoading = !silent;
 
         try
         {
@@ -307,8 +365,14 @@ public sealed partial class FileBrowserViewModel : ObservableObject
 
             _allItems = items.Select(i => new FileItemViewModel(i)).ToList();
             IsSampleData = sample;
-            UpdateSelection([]);
+            UpdateSelection(keepSelection is null ? [] : _allItems.Where(i => keepSelection.Contains(i.Model.FullPath)));
             ApplyView();
+            ItemsReloaded?.Invoke(this, EventArgs.Empty);
+
+            if (!sample && location.IsPhysical)
+            {
+                Watch(location);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -317,7 +381,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject
         catch (Exception ex)
         {
             _log.Error($"Failed to load {location.Key}.", ex);
-            ErrorMessage = $"“{location.Title}” could not be opened. {ex.Message}";
+            ErrorMessage = DescribeLoadError(location, ex);
+            StopWatching();
             _allItems = [];
             IsSampleData = false;
             ApplyView();
@@ -330,8 +395,24 @@ public sealed partial class FileBrowserViewModel : ObservableObject
             }
         }
 
-        Navigated?.Invoke(this, location);
+        if (!silent)
+        {
+            Navigated?.Invoke(this, location);
+        }
     }
+
+    private static string DescribeLoadError(Location location, Exception ex) => ex switch
+    {
+        UnauthorizedAccessException =>
+            $"You don’t have permission to open “{location.Title}”. Windows protects some system folders; try running as administrator only if you trust what is inside.",
+        DirectoryNotFoundException or DriveNotFoundException =>
+            $"“{location.Title}” no longer exists or its drive is not connected.",
+        PathTooLongException =>
+            $"The path to “{location.Title}” is too long to open.",
+        IOException io when (io.HResult & 0xFFFF) == 21 =>
+            $"The drive for “{location.Title}” is not ready. Insert the disc or reconnect the device, then refresh.",
+        _ => $"“{location.Title}” could not be opened. {ex.Message}",
+    };
 
     private async Task<IReadOnlyList<FileItem>> BuildThisPcAsync(CancellationToken token)
     {
@@ -371,7 +452,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject
             Items.Add(item);
         }
 
-        IsEmpty = Items.Count == 0 && !IsHome;
+        IsEmpty = Items.Count == 0 && !IsHome && ErrorMessage is null;
         OnPropertyChanged(nameof(ItemCountText));
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(EmptyMessage));
@@ -415,4 +496,111 @@ public sealed partial class FileBrowserViewModel : ObservableObject
 
     private string SortGlyph(SortField field) =>
         SortField != field ? string.Empty : SortDescending ? "" : "";
+
+    /// <summary>Re-resolves the current location's display names (e.g. after drive labels are detected).</summary>
+    public void RelabelLocation()
+    {
+        if (CurrentLocation.Path is { } path && CurrentLocation.Kind is LocationKind.Drive or LocationKind.Folder)
+        {
+            var fresh = _navigation.FromPath(path);
+            if (fresh.Title != CurrentLocation.Title || fresh.Glyph != CurrentLocation.Glyph)
+            {
+                CurrentLocation = fresh;
+            }
+        }
+
+        UpdateBreadcrumb();
+    }
+
+    // ----- Live updates ------------------------------------------------------------------
+
+    private void Watch(Location location)
+    {
+        var path = location.Path!;
+        if (_disposed || string.Equals(_watchedPath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        StopWatching();
+        try
+        {
+            var watcher = new FileSystemWatcher(path)
+            {
+                IncludeSubdirectories = false,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size
+                    | NotifyFilters.LastWrite | NotifyFilters.Attributes,
+                // Large buffer: copying many files at once can overflow the 8 KB default.
+                InternalBufferSize = 64 * 1024,
+            };
+            watcher.Created += OnDiskChanged;
+            watcher.Deleted += OnDiskChanged;
+            watcher.Renamed += OnDiskChanged;
+            watcher.Changed += OnDiskChanged;
+            watcher.Error += OnWatcherError;
+            watcher.EnableRaisingEvents = true;
+            _watcher = watcher;
+            _watchedPath = path;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            // Some locations (certain network shares, optical drives) cannot be watched. Manual refresh still works.
+            _log.Warn($"Live updates unavailable for {path}.", ex);
+        }
+    }
+
+    private void StopWatching()
+    {
+        _reloadTimer.Stop();
+        if (_watcher is null)
+        {
+            return;
+        }
+
+        _watcher.EnableRaisingEvents = false;
+        _watcher.Created -= OnDiskChanged;
+        _watcher.Deleted -= OnDiskChanged;
+        _watcher.Renamed -= OnDiskChanged;
+        _watcher.Changed -= OnDiskChanged;
+        _watcher.Error -= OnWatcherError;
+        _watcher.Dispose();
+        _watcher = null;
+        _watchedPath = null;
+    }
+
+    // Watcher events arrive on thread-pool threads; restart the debounce timer on the UI thread.
+    private void OnDiskChanged(object sender, FileSystemEventArgs e) =>
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (!_disposed && ReferenceEquals(sender, _watcher))
+            {
+                _reloadTimer.Stop();
+                _reloadTimer.Start();
+            }
+        });
+
+    private void OnWatcherError(object sender, ErrorEventArgs e)
+    {
+        // Buffer overflow or the folder went away: a full reload resolves both.
+        _log.Warn($"File watcher error for {_watchedPath}.", e.GetException());
+        OnDiskChanged(sender, new FileSystemEventArgs(WatcherChangeTypes.All, _watchedPath ?? string.Empty, null));
+    }
+
+    private Task ReloadAfterDiskChangeAsync() =>
+        _disposed || IsLoading || CurrentLocation.Path is null
+            ? Task.CompletedTask
+            : LoadAsync(CurrentLocation, preserveFilter: true, silent: true);
+
+    /// <summary>Stops live updates. Called when the tab closes.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        StopWatching();
+        _loadCts?.Cancel();
+    }
 }

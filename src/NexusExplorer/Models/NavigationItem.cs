@@ -20,7 +20,7 @@ public sealed class NavigationItem
     public double? UsagePercent { get; init; }
 
     /// <summary>Whether the location can be pinned to Favorites.</summary>
-    public bool CanPin => Location.IsPhysicalRoot;
+    public bool CanPin => Location.IsPhysical;
 
     /// <summary>Accessible name used by list containers (screen readers, UI Automation).</summary>
     public override string ToString() => Title;

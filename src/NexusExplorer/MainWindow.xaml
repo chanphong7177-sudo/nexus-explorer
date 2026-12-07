@@ -156,6 +156,14 @@
                     </GridView.ItemTemplate>
                   </GridView>
                 </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Style="{StaticResource NexusSectionHeaderTextStyle}" Text="BROWSING" />
+                  <ToggleSwitch
+                    Header="Show hidden items"
+                    IsOn="{x:Bind ViewModel.ShowHiddenItems, Mode=TwoWay}"
+                    OffContent="Off (Ctrl+H)"
+                    OnContent="On (Ctrl+H)" />
+                </StackPanel>
                 <Rectangle Style="{StaticResource NexusDividerStyle}" />
                 <Button
                   HorizontalAlignment="Stretch"

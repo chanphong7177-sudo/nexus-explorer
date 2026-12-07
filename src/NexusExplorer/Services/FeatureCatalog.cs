@@ -13,14 +13,6 @@ public sealed record PlannedFeature(string Name, int Milestone, string Descripti
 /// </summary>
 public static class FeatureCatalog
 {
-    public static readonly PlannedFeature RealBrowsing = new(
-        "Real folder browsing", 2,
-        "Folder contents are sample data in this build. Browsing your actual files arrives in Milestone 2.");
-
-    public static readonly PlannedFeature OpenFiles = new(
-        "Opening files", 2,
-        "This entry is sample data. Opening real files with their default app arrives together with real browsing.");
-
     public static readonly PlannedFeature FileOperations = new(
         "File operations", 3,
         "Copy, cut, paste, move, rename and delete arrive in Milestone 3, with progress and undo-safe handling.");

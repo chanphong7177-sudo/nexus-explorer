@@ -143,7 +143,7 @@ public sealed partial class InspectorViewModel : ObservableObject
 
         Add("Files", files.ToString("N0"));
         Add("Folders", containers.ToString("N0"));
-        Add("Total size", bytes > 0 ? Format.Bytes(bytes) : null);
+        Add("Size of files", bytes > 0 ? Format.Bytes(bytes) : null);
     }
 
     private void DescribeLocation(FileBrowserViewModel browser)
@@ -180,7 +180,7 @@ public sealed partial class InspectorViewModel : ObservableObject
             {
                 Add("Folders", (items.Count - files).ToString("N0"));
                 Add("Files", files.ToString("N0"));
-                Add("Total size", Format.Bytes(bytes));
+                Add("Size of files", Format.Bytes(bytes));
             }
         }
 

@@ -51,9 +51,9 @@ public partial class App : Application
         services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<IShortcutService, ShortcutService>();
 
-        // Navigation + file system. Milestone 2 replaces SampleFolderContentProvider with a physical provider.
+        // Navigation + file system. Folder contents come from the real file system.
         services.AddSingleton<INavigationService, NavigationService>();
-        services.AddSingleton<IFolderContentProvider, SampleFolderContentProvider>();
+        services.AddSingleton<IFolderContentProvider, PhysicalFolderContentProvider>();
         services.AddSingleton<IFileSystemService, FileSystemService>();
 
         // Data

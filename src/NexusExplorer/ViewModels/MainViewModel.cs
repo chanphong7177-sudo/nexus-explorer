@@ -57,6 +57,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         IsSidebarOpen = settings.Current.IsSidebarOpen;
         IsInspectorOpen = settings.Current.IsInspectorOpen;
+        _showHiddenItems = settings.Current.ShowHiddenItems;
         NotificationTitle = string.Empty;
         NotificationMessage = string.Empty;
     }
@@ -144,8 +145,19 @@ public sealed partial class MainViewModel : ObservableObject
         var index = Math.Clamp(_settings.Current.SelectedTabIndex, 0, Tabs.Count - 1);
         SelectedTab = Tabs[index];
 
-        _ = Sidebar.LoadDrivesAsync();
+        _ = LoadDrivesAndRelabelTabsAsync();
         _ = InitializeStoreAsync();
+    }
+
+    // Restored tabs resolve before drives are detected, so drive names start as "Drive (C:)".
+    // Once the volume labels are known, let every tab refresh its title and breadcrumb.
+    private async Task LoadDrivesAndRelabelTabsAsync()
+    {
+        await Sidebar.LoadDrivesAsync();
+        foreach (var tab in Tabs)
+        {
+            tab.RelabelLocation();
+        }
     }
 
     public void SaveSession()
@@ -177,6 +189,7 @@ public sealed partial class MainViewModel : ObservableObject
         ["layout.sidebar"] = ToggleSidebarCommand,
         ["layout.inspector"] = ToggleInspectorCommand,
         ["theme.toggle"] = ToggleThemeCommand,
+        ["view.hidden"] = ToggleHiddenItemsCommand,
         ["help.shortcuts"] = ShowShortcutsCommand,
     };
 
@@ -299,6 +312,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         tab.Navigated -= OnTabNavigated;
         tab.OpenInNewTabRequested -= OnOpenInNewTabRequested;
+        tab.Dispose();
     }
 
     partial void OnSelectedTabChanged(FileBrowserViewModel? value)
@@ -325,8 +339,8 @@ public sealed partial class MainViewModel : ObservableObject
             _ = Home.LoadAsync();
         }
 
-        // Only real places are recorded; sample sub-folders do not exist on disk.
-        if (location.IsPhysicalRoot)
+        // Only places on disk are recorded; app pages (Home, This PC, ...) are not.
+        if (location.IsPhysical)
         {
             _ = RecordVisitAsync(location);
         }
@@ -358,7 +372,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public async Task TogglePinAsync(Location location)
     {
-        if (!location.IsPhysicalRoot)
+        if (!location.IsPhysical)
         {
             return;
         }
@@ -425,6 +439,31 @@ public sealed partial class MainViewModel : ObservableObject
         _settings.Current.IsInspectorOpen = value;
         _settings.Save();
     }
+
+    private bool _showHiddenItems;
+
+    /// <summary>Show hidden and system items in folder listings. Applies to every open tab.</summary>
+    public bool ShowHiddenItems
+    {
+        get => _showHiddenItems;
+        set
+        {
+            if (!SetProperty(ref _showHiddenItems, value))
+            {
+                return;
+            }
+
+            _settings.Current.ShowHiddenItems = value;
+            _settings.Save();
+            foreach (var tab in Tabs.Where(t => t.CurrentLocation.IsPhysical))
+            {
+                _ = tab.RefreshCommand.ExecuteAsync(null);
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleHiddenItems() => ShowHiddenItems = !ShowHiddenItems;
 
     [RelayCommand]
     private void ToggleTheme()

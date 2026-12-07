@@ -14,6 +14,10 @@ public sealed class AppSettings
     public bool IsInspectorOpen { get; set; } = true;
     public ViewMode DefaultViewMode { get; set; } = ViewMode.Details;
 
+    // Browsing
+    /// <summary>Show items marked hidden or system (off by default, like Windows Explorer).</summary>
+    public bool ShowHiddenItems { get; set; }
+
     // Session
     public bool RestoreTabsOnLaunch { get; set; } = true;
     public List<TabItem> Tabs { get; set; } = [];

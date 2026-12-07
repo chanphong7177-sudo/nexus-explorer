@@ -2,9 +2,9 @@
 
 A premium native file explorer for Windows, built with WinUI 3 and the Windows App SDK.
 
-**Status: Milestone 1 (application shell).** The shell, navigation model, tabs, theming, inspector,
-shortcuts and persistence are real. Folder *contents* are **sample data** until Milestone 2 — every
-sample item is badged `SAMPLE DATA` in the UI, and no filesystem write operation exists yet.
+**Status: Milestone 2 (real browsing).** Folders show what is actually on disk, files open with
+their default app, and listings update live when files change. The app is still **read-only**:
+copy, move, rename, delete and new folder arrive in Milestone 3 and are disabled in the UI.
 
 ![Home](docs/screenshots/01-home-dark.png)
 
@@ -68,11 +68,27 @@ Versions are pinned centrally in `Directory.Packages.props`.
 - **Keyboard shortcuts**: see `F1` in the app or the table below.
 - **Logging**: `%LocalAppData%\NexusExplorer\logs\`.
 
+## Real browsing (Milestone 2)
+
+- Folder listings come from the file system on a background thread (`PhysicalFolderContentProvider`).
+  Only metadata is read, so OneDrive online-only files are not downloaded by browsing.
+- **Open**: double-click or `Enter` opens folders in the tab and files with their default app
+  (same shell path as Windows Explorer: associations, `.lnk` shortcuts, "Open with", UAC).
+- **Live updates**: a `FileSystemWatcher` per tab; changes are coalesced (350 ms) into a silent
+  reload that keeps the selection.
+- **Hidden items**: hidden and system entries are skipped by default, like Explorer. Toggle with
+  `Ctrl+H`, the settings panel, or the background context menu.
+- **Show in Windows Explorer** on items, **Open in Windows Explorer** on the folder background.
+- **Errors**: access denied, missing folders, disconnected drives and over-long paths show a clear
+  message instead of an empty folder. Unreadable entries inside a folder are skipped and logged.
+- Any folder (not just libraries and drives) can be pinned to Favorites and appears in Recent.
+
+![Real Documents folder](docs/screenshots/m2-01-documents-real.png)
+
 ## Placeholders (disabled and labelled in the UI)
 
 | Feature | Milestone |
 | --- | --- |
-| Real folder listing, opening files | M2 |
 | Cut / copy / paste / rename / delete, new folder, drag and drop | M3 |
 | Rich preview, dual pane | M4 |
 | Advanced search | M5 |
@@ -89,6 +105,7 @@ Versions are pinned centrally in `Directory.Packages.props`.
 | Grid / list / details | `Ctrl+Shift+1` / `2` / `3` |
 | Toggle sidebar / inspector | `Ctrl+B` / `Ctrl+I`, `Alt+P` |
 | Toggle light/dark | `Ctrl+Shift+L` |
+| Show / hide hidden items | `Ctrl+H` |
 | Open selection / go back | `Enter` / `Backspace` |
 | Shortcuts help | `F1`, `Ctrl+/` |
 

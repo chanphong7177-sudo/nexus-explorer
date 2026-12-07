@@ -1,8 +1,8 @@
 namespace NexusExplorer.Services.FileSystem;
 
 /// <summary>
-/// Produces the contents of a folder. Milestone 1 ships <see cref="SampleFolderContentProvider"/>;
-/// Milestone 2 adds a physical provider backed by the real file system and swaps the DI registration.
+/// Produces the contents of a folder. The app registers <see cref="PhysicalFolderContentProvider"/>;
+/// the abstraction lets later milestones add providers (archives, network, cloud) behind the same browser.
 /// </summary>
 public interface IFolderContentProvider
 {

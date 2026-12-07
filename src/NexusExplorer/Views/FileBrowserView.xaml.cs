@@ -48,18 +48,23 @@ public sealed partial class FileBrowserView : UserControl
         {
             oldBrowser.Navigated -= view.OnNavigated;
             oldBrowser.PropertyChanged -= view.OnBrowserPropertyChanged;
+            oldBrowser.ItemsReloaded -= view.OnItemsReloaded;
         }
 
         if (e.NewValue is FileBrowserViewModel newBrowser)
         {
             newBrowser.Navigated += view.OnNavigated;
             newBrowser.PropertyChanged += view.OnBrowserPropertyChanged;
+            newBrowser.ItemsReloaded += view.OnItemsReloaded;
             view.DispatcherQueue.TryEnqueue(view.RestoreSelection);
             AnimationHelper.PlayEntrance(view.RootGrid);
         }
     }
 
     private void OnNavigated(object? sender, Location location) => AnimationHelper.PlayEntrance(RootGrid);
+
+    // After a refresh (manual or live update) the item objects are new: re-apply the kept selection.
+    private void OnItemsReloaded(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(RestoreSelection);
 
     private void OnBrowserPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -165,10 +170,11 @@ public sealed partial class FileBrowserView : UserControl
 
         var target_ = _contextItem.Model.Target;
         var isContainer = target_ is not null;
-        OpenMenuItem.IsEnabled = isContainer || _contextItem.IsSample;
+        var isFile = _contextItem.Model.Kind == FileItemKind.File;
+        OpenMenuItem.IsEnabled = isContainer || isFile;
         OpenInNewTabMenuItem.Visibility = isContainer ? Visibility.Visible : Visibility.Collapsed;
 
-        var canPin = target_?.IsPhysicalRoot == true;
+        var canPin = target_?.IsPhysical == true;
         PinMenuItem.Visibility = canPin ? Visibility.Visible : Visibility.Collapsed;
         if (canPin)
         {
@@ -187,6 +193,15 @@ public sealed partial class FileBrowserView : UserControl
         }
 
         CopyPathMenuItem.IsEnabled = !_contextItem.IsSample;
+        RevealMenuItem.Visibility = showOperations && !_contextItem.IsSample ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void Menu_Reveal(object sender, RoutedEventArgs e)
+    {
+        if (Browser is not null)
+        {
+            await Browser.RevealInExplorerAsync(_contextItem);
+        }
     }
 
     private void Menu_Open(object sender, RoutedEventArgs e) => Browser?.Open(_contextItem);
@@ -240,6 +255,21 @@ public sealed partial class FileBrowserView : UserControl
         SortTypeItem.IsChecked = Browser.SortField == SortField.Type;
         SortSizeItem.IsChecked = Browser.SortField == SortField.Size;
         ClearRecentItem.Visibility = Browser.CurrentLocation.Kind == LocationKind.Recent ? Visibility.Visible : Visibility.Collapsed;
+
+        var onDisk = Browser.CurrentLocation.IsPhysical;
+        BgHiddenItem.IsChecked = _main.ShowHiddenItems;
+        BgHiddenItem.Visibility = onDisk ? Visibility.Visible : Visibility.Collapsed;
+        BgRevealItem.Visibility = onDisk ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Bg_ToggleHidden(object sender, RoutedEventArgs e) => _main.ShowHiddenItems = BgHiddenItem.IsChecked;
+
+    private async void Bg_Reveal(object sender, RoutedEventArgs e)
+    {
+        if (Browser is not null)
+        {
+            await Browser.RevealInExplorerAsync(null);
+        }
     }
 
     private void Bg_Grid(object sender, RoutedEventArgs e) => Browser?.ShowGrid();

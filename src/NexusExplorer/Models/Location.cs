@@ -34,7 +34,7 @@ public sealed record Location(string Key, LocationKind Kind, string Title, strin
     public bool IsVirtual => Kind is LocationKind.Home or LocationKind.ThisPC or LocationKind.Recent or LocationKind.Favorites;
 
     /// <summary>True when the location is a real place on disk that can be pinned or recorded as recent.</summary>
-    public bool IsPhysicalRoot => Kind is LocationKind.KnownFolder or LocationKind.Drive;
+    public bool IsPhysical => !IsVirtual && Path is not null;
 
     public bool IsSameAs(Location? other) =>
         other is not null && string.Equals(Key, other.Key, StringComparison.OrdinalIgnoreCase);

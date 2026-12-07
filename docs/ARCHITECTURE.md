@@ -1,4 +1,4 @@
-# NEXUS Explorer — Architecture (Milestone 1)
+# NEXUS Explorer — Architecture (Milestone 2)
 
 ## Repository
 
@@ -48,9 +48,15 @@ Platform ── DriveInfo, SHGetKnownFolderPath, SQLite, %LocalAppData%\NexusExp
 - **Tabs** are `FileBrowserViewModel` instances created through a `Func<FileBrowserViewModel>` factory.
   Each owns its history, view mode, sort, filter and selection. `MainViewModel` owns the tab list,
   the closed-tab stack and session save/restore (`AppSettings.Tabs`).
-- **Folder contents** come from `IFolderContentProvider`. Milestone 1 registers
-  `SampleFolderContentProvider` (deterministic, FNV-1a seeded, every item `IsSample = true`).
-  Milestone 2 swaps in a real provider without touching view models.
+- **Folder contents** come from `IFolderContentProvider`. The app registers
+  `PhysicalFolderContentProvider`: enumeration on the thread pool, hidden/system filtering from
+  `AppSettings.ShowHiddenItems`, a strict probe so "access denied" on the folder itself is an error
+  rather than an empty list, and per-entry failures skipped and logged.
+- **Opening** goes through `IFileSystemService.OpenFileAsync` (`ShellExecuteEx` via
+  `UseShellExecute = true`) and `RevealInExplorerAsync` (`explorer.exe /select,`).
+- **Live updates**: each `FileBrowserViewModel` owns one `FileSystemWatcher` for the folder on
+  screen. Events restart a 350 ms `DispatcherQueueTimer`; the tick runs a silent reload (no
+  spinner, no history, selection kept by path). Closing a tab disposes its watcher.
 - **File operations** (`IFileOperationService`) are an interface only. It is not registered, so
   nothing can call it by accident. The UI shows those commands disabled with "Milestone 3".
 - **Planned features** are listed once in `FeatureCatalog`; disabled menu items and
@@ -64,7 +70,7 @@ Platform ── DriveInfo, SHGetKnownFolderPath, SQLite, %LocalAppData%\NexusExp
 | Favorites, recent locations | `%LocalAppData%\NexusExplorer\nexus.db` | SQLite, WAL, migrations via `PRAGMA user_version` |
 | Logs | `%LocalAppData%\NexusExplorer\logs\nexus-YYYYMMDD.log` | text |
 
-Only physical roots (known folders and drives) are recorded in Recent. Sample sub-folders are not.
+Every location on disk (`Location.IsPhysical`) is recorded in Recent and can be pinned; app pages are not.
 
 ## Theming
 
@@ -77,7 +83,6 @@ then re-applies the theme so built-in WinUI controls pick it up.
 
 | Milestone | Hook |
 | --- | --- |
-| M2 real browsing | new `IFolderContentProvider`; `FileSystemService.DirectoryExistsAsync` already real; `FileBrowserViewModel.Open` routes files |
 | M3 file operations | implement and register `IFileOperationService`; enable menu items keyed by `FeatureCatalog` |
 | M4 preview / dual pane | `InspectorViewModel` preview slot; `MainViewModel` can host a second `FileBrowserViewModel` |
 | M5 search | `IMetadataStore` migrations (index tables) |

@@ -39,6 +39,9 @@
       <MenuFlyoutItem x:Name="CopyPathMenuItem" Text="Copy path" Click="Menu_CopyPath">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71B;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="RevealMenuItem" Text="Show in Windows Explorer" Click="Menu_Reveal">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEC50;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
       <MenuFlyoutItem Text="Properties" Click="Menu_Properties">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE946;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
@@ -59,8 +62,12 @@
         <RadioMenuFlyoutItem x:Name="SortTypeItem" GroupName="Sort" Text="Type" Click="Sort_Type" />
         <RadioMenuFlyoutItem x:Name="SortSizeItem" GroupName="Sort" Text="Size" Click="Sort_Size" />
       </MenuFlyoutSubItem>
+      <ToggleMenuFlyoutItem x:Name="BgHiddenItem" KeyboardAcceleratorTextOverride="Ctrl+H" Text="Show hidden items" Click="Bg_ToggleHidden" />
       <MenuFlyoutItem Text="Refresh" Click="Bg_Refresh">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="BgRevealItem" Text="Open in Windows Explorer" Click="Bg_Reveal">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEC50;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
       <MenuFlyoutItem x:Name="ClearRecentItem" Text="Clear recent locations" Click="Bg_ClearRecent">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
@@ -204,7 +211,7 @@
           Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsSampleData), Mode=OneWay, FallbackValue=Collapsed}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <FontIcon FontSize="11" Foreground="{ThemeResource NexusSampleBrush}" Glyph="&#xE9CE;" />
-            <TextBlock FontSize="11" Foreground="{ThemeResource NexusSampleBrush}" Text="Sample content · real browsing arrives in Milestone 2" />
+            <TextBlock FontSize="11" Foreground="{ThemeResource NexusSampleBrush}" Text="Sample content (not on disk)" />
           </StackPanel>
         </Border>
         <Border
