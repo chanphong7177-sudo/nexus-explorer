@@ -190,6 +190,7 @@ public sealed partial class MainViewModel : ObservableObject
         ["layout.inspector"] = ToggleInspectorCommand,
         ["theme.toggle"] = ToggleThemeCommand,
         ["view.hidden"] = ToggleHiddenItemsCommand,
+        ["file.newfolder"] = NewFolderCommand,
         ["help.shortcuts"] = ShowShortcutsCommand,
     };
 
@@ -464,6 +465,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     private void ToggleHiddenItems() => ShowHiddenItems = !ShowHiddenItems;
+
+    [RelayCommand]
+    private Task NewFolder() => SelectedTab?.CreateFolderAsync() ?? Task.CompletedTask;
 
     [RelayCommand]
     private void ToggleTheme()

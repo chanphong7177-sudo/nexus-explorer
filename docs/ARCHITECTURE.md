@@ -1,4 +1,4 @@
-# NEXUS Explorer — Architecture (Milestone 2)
+# NEXUS Explorer — Architecture (Milestone 3)
 
 ## Repository
 
@@ -17,7 +17,7 @@ Better explorer/
    ├─ Models/                  plain records and enums (no UI types)
    ├─ Services/                settings, theme, shortcuts, logging, notifications
    │  ├─ Navigation/           Location resolution, breadcrumb, history
-   │  ├─ FileSystem/           drives, folder content providers, M3 operation contract
+   │  ├─ FileSystem/           drives, folder contents, shell file operations, clipboard
    │  ├─ Data/                 SQLite metadata store (favorites, recent)
    │  └─ Platform/             Win32 interop (known folders)
    ├─ ViewModels/              MVVM state + commands (CommunityToolkit.Mvvm)
@@ -57,8 +57,22 @@ Platform ── DriveInfo, SHGetKnownFolderPath, SQLite, %LocalAppData%\NexusExp
 - **Live updates**: each `FileBrowserViewModel` owns one `FileSystemWatcher` for the folder on
   screen. Events restart a 350 ms `DispatcherQueueTimer`; the tick runs a silent reload (no
   spinner, no history, selection kept by path). Closing a tab disposes its watcher.
-- **File operations** (`IFileOperationService`) are an interface only. It is not registered, so
-  nothing can call it by accident. The UI shows those commands disabled with "Milestone 3".
+- **File operations** (`IFileOperationService`) are implemented by `ShellFileOperationService`.
+  Copy, move, delete and rename call `SHFileOperationW` on a dedicated STA thread with the main
+  window as owner, so Windows shows its own progress, conflict and UAC dialogs and the UI thread
+  stays free. Delete uses `FOF_ALLOWUNDO` (Recycle Bin) unless the user chose *Delete permanently*,
+  which the view confirms first (focus on *Cancel*, one delete at a time, key repeat ignored).
+  A same-folder copy adds `FOF_RENAMEONCOLLISION` (`name - Copy`). Moving a folder into itself and
+  no-op moves are rejected before the shell is called. New folder / new file use .NET APIs with an
+  existence check. Results come back as `FileOperationResult` (`Succeeded`, `Error`, `Cancelled`,
+  `AffectedPaths`); the view model reloads at once and selects `AffectedPaths`.
+- **Clipboard** (`IFileClipboardService`) uses the WinRT `DataPackage` with storage items and
+  `RequestedOperation` Move/Copy, which Windows exposes as `CF_HDROP` + `Preferred DropEffect`.
+  That is the format Explorer reads and writes, so cut/copy/paste works across both apps.
+- **Drag and drop**: the lists set `CanDragItems` and provide storage items plus a private
+  `NexusExplorer.Paths` text format (fast path inside the app). Folder item templates and the list
+  background are drop targets. The operation follows Explorer (same drive moves, other drive
+  copies, Shift/Ctrl override); drops onto the item itself or its own folder are refused.
 - **Planned features** are listed once in `FeatureCatalog`; disabled menu items and
   "coming later" notifications read their milestone from there.
 
@@ -83,7 +97,6 @@ then re-applies the theme so built-in WinUI controls pick it up.
 
 | Milestone | Hook |
 | --- | --- |
-| M3 file operations | implement and register `IFileOperationService`; enable menu items keyed by `FeatureCatalog` |
 | M4 preview / dual pane | `InspectorViewModel` preview slot; `MainViewModel` can host a second `FileBrowserViewModel` |
 | M5 search | `IMetadataStore` migrations (index tables) |
 | M6 | settings model and shortcut registry are data-driven |

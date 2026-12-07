@@ -2,9 +2,9 @@
 
 A premium native file explorer for Windows, built with WinUI 3 and the Windows App SDK.
 
-**Status: Milestone 2 (real browsing).** Folders show what is actually on disk, files open with
-their default app, and listings update live when files change. The app is still **read-only**:
-copy, move, rename, delete and new folder arrive in Milestone 3 and are disabled in the UI.
+**Status: Milestone 3 (file operations).** Folders show what is actually on disk, files open with
+their default app, listings update live, and files can be copied, moved, renamed, deleted (to the
+Recycle Bin), created, cut/copied/pasted (interoperable with Windows Explorer) and dragged and dropped.
 
 ![Home](docs/screenshots/01-home-dark.png)
 
@@ -85,11 +85,28 @@ Versions are pinned centrally in `Directory.Packages.props`.
 
 ![Real Documents folder](docs/screenshots/m2-01-documents-real.png)
 
+## File operations (Milestone 3)
+
+- Copy, move and delete go through the Windows shell (`SHFileOperationW`) on a background STA
+  thread, so you get **Explorer's own progress, replace/skip conflict and permission (UAC) dialogs**.
+- **Delete** (`Del`) sends items to the **Recycle Bin**. **Delete permanently** (`Shift+Del`) always
+  asks first; the confirmation focuses *Cancel*, so Enter or Space never confirms by accident.
+- **Rename** (`F2`) selects the name without its extension and validates it (invalid characters,
+  reserved names like `CON`, trailing dots or spaces, existing names) before touching the disk.
+- **New folder** (`Ctrl+Shift+N`) and **New text document** (background menu) pick a unique name
+  and open the rename box.
+- **Cut / copy / paste** (`Ctrl+X` / `Ctrl+C` / `Ctrl+V`) use the Windows clipboard, so you can copy
+  in NEXUS and paste in Explorer, and the other way around. Pasting a copy into the same folder
+  creates `name - Copy`.
+- **Drag and drop**: drag items onto a folder or onto the empty area of a list. Same rules as
+  Explorer: same drive moves, other drive copies, `Shift` forces move, `Ctrl` forces copy.
+  Drops from Explorer or the desktop are accepted too.
+- After an operation the new or moved items are selected.
+
 ## Placeholders (disabled and labelled in the UI)
 
 | Feature | Milestone |
 | --- | --- |
-| Cut / copy / paste / rename / delete, new folder, drag and drop | M3 |
 | Rich preview, dual pane | M4 |
 | Advanced search | M5 |
 
@@ -107,6 +124,10 @@ Versions are pinned centrally in `Directory.Packages.props`.
 | Toggle light/dark | `Ctrl+Shift+L` |
 | Show / hide hidden items | `Ctrl+H` |
 | Open selection / go back | `Enter` / `Backspace` |
+| Cut / copy / paste | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` |
+| Rename | `F2` |
+| Delete to Recycle Bin / delete permanently | `Del` / `Shift+Del` (asks first) |
+| New folder | `Ctrl+Shift+N` |
 | Shortcuts help | `F1`, `Ctrl+/` |
 
 ## Layout

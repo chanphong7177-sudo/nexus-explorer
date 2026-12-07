@@ -13,16 +13,6 @@ public sealed record PlannedFeature(string Name, int Milestone, string Descripti
 /// </summary>
 public static class FeatureCatalog
 {
-    public static readonly PlannedFeature FileOperations = new(
-        "File operations", 3,
-        "Copy, cut, paste, move, rename and delete arrive in Milestone 3, with progress and undo-safe handling.");
-
-    public static readonly PlannedFeature CreateItems = new(
-        "New files and folders", 3, "Creating files and folders arrives in Milestone 3.");
-
-    public static readonly PlannedFeature DragAndDrop = new(
-        "Drag and drop", 3, "Dragging files between folders and apps arrives in Milestone 3.");
-
     public static readonly PlannedFeature RichPreview = new(
         "Rich previews", 4, "Image, video, document and text previews with thumbnails arrive in Milestone 4.");
 

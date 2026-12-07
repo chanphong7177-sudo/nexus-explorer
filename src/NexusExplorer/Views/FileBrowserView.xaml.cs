@@ -49,6 +49,7 @@ public sealed partial class FileBrowserView : UserControl
             oldBrowser.Navigated -= view.OnNavigated;
             oldBrowser.PropertyChanged -= view.OnBrowserPropertyChanged;
             oldBrowser.ItemsReloaded -= view.OnItemsReloaded;
+            oldBrowser.RenameRequested -= view.OnRenameRequested;
         }
 
         if (e.NewValue is FileBrowserViewModel newBrowser)
@@ -56,6 +57,7 @@ public sealed partial class FileBrowserView : UserControl
             newBrowser.Navigated += view.OnNavigated;
             newBrowser.PropertyChanged += view.OnBrowserPropertyChanged;
             newBrowser.ItemsReloaded += view.OnItemsReloaded;
+            newBrowser.RenameRequested += view.OnRenameRequested;
             view.DispatcherQueue.TryEnqueue(view.RestoreSelection);
             AnimationHelper.PlayEntrance(view.RootGrid);
         }
@@ -138,16 +140,267 @@ public sealed partial class FileBrowserView : UserControl
                 e.Handled = true;
                 break;
             case VirtualKey.Delete:
-            case VirtualKey.F2:
-                if (Browser.SelectedItems.Count > 0)
+                // Holding Delete auto-repeats; act only on the first press.
+                if (!e.KeyStatus.WasKeyDown)
                 {
-                    _main.ShowComingLater(FeatureCatalog.FileOperations);
+                    _ = DeleteSelectionAsync(permanent: IsDown(VirtualKey.Shift));
                 }
 
                 e.Handled = true;
                 break;
+            case VirtualKey.F2:
+                Browser.RequestRename(Browser.SelectedItems.FirstOrDefault());
+                e.Handled = true;
+                break;
+            case VirtualKey.C when IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Shift):
+                _ = Browser.CopySelectionAsync(cut: false);
+                e.Handled = true;
+                break;
+            case VirtualKey.X when IsDown(VirtualKey.Control):
+                _ = Browser.CopySelectionAsync(cut: true);
+                e.Handled = true;
+                break;
+            case VirtualKey.V when IsDown(VirtualKey.Control):
+                _ = Browser.PasteAsync();
+                e.Handled = true;
+                break;
         }
     }
+
+    private static bool IsDown(VirtualKey key) =>
+        Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    // ----- File operations ---------------------------------------------------------------
+
+    private bool _deleteInProgress;
+
+    private async Task DeleteSelectionAsync(bool permanent)
+    {
+        // One delete at a time: a second Delete press while the confirmation (or the shell
+        // operation) is still running must not start another one.
+        if (_deleteInProgress || Browser is null || XamlRoot is null || Browser.SelectedPaths is not { Count: > 0 } paths)
+        {
+            return;
+        }
+
+        _deleteInProgress = true;
+        try
+        {
+            if (permanent)
+            {
+                var what = paths.Count == 1 ? $"“{Path.GetFileName(Path.TrimEndingDirectorySeparator(paths[0]))}”" : $"these {paths.Count} items";
+                var confirmed = await Dialogs.ConfirmAsync(
+                    XamlRoot,
+                    "Delete permanently?",
+                    $"{what} will be deleted permanently. They will not go to the Recycle Bin and this can’t be undone.",
+                    "Delete permanently");
+                (((App)Application.Current).Services.GetService(typeof(NexusExplorer.Services.IAppLogger)) as NexusExplorer.Services.IAppLogger)?.Info($"Permanent delete confirmation: {(confirmed ? "confirmed" : "cancelled")}.");
+                if (!confirmed)
+                {
+                    return;
+                }
+            }
+
+            await Browser.DeleteSelectionAsync(permanent);
+        }
+        finally
+        {
+            _deleteInProgress = false;
+        }
+    }
+
+    private async void OnRenameRequested(object? sender, FileItemViewModel item)
+    {
+        if (Browser is null || XamlRoot is null)
+        {
+            return;
+        }
+
+        var browser = Browser;
+        var isFolder = item.Model.Kind == FileItemKind.Folder;
+        await Dialogs.PromptRenameAsync(
+            XamlRoot,
+            isFolder ? "Rename folder" : "Rename file",
+            item.Name,
+            isFolder,
+            browser.ValidateName,
+            newName => browser.RenameAsync(item, newName));
+    }
+
+    // ----- Drag and drop ------------------------------------------------------------------
+    // Drags carry real StorageItems (so Explorer, mail clients and other apps accept them) plus a
+    // private property with the paths, which lets drops inside NEXUS decide copy vs move synchronously.
+
+    private const string InternalPathsKey = "NexusExplorer.Paths";
+
+    private void Items_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
+    {
+        var paths = e.Items.OfType<FileItemViewModel>().Where(FileBrowserViewModel.IsOperable).Select(i => i.Model.FullPath).ToList();
+        if (paths.Count == 0)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        e.Data.Properties[InternalPathsKey] = string.Join('\n', paths);
+        e.Data.RequestedOperation = DataPackageOperation.Copy | DataPackageOperation.Move;
+        e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
+        {
+            var deferral = request.GetDeferral();
+            try
+            {
+                request.SetData(await FileClipboardService.ToStorageItemsAsync(paths));
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        });
+    }
+
+    private static IReadOnlyList<string>? InternalPaths(DataPackageView data) =>
+        data.Properties.TryGetValue(InternalPathsKey, out var value) && value is string joined
+            ? joined.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            : null;
+
+    /// <summary>Explorer's rules: Shift moves, Ctrl copies, otherwise move within a drive and copy across drives.</summary>
+    private static DataPackageOperation ChooseOperation(DragEventArgs e, IReadOnlyList<string>? sources, string target)
+    {
+        if (e.Modifiers.HasFlag(Windows.ApplicationModel.DataTransfer.DragDrop.DragDropModifiers.Shift))
+        {
+            return DataPackageOperation.Move;
+        }
+
+        if (e.Modifiers.HasFlag(Windows.ApplicationModel.DataTransfer.DragDrop.DragDropModifiers.Control) || sources is null)
+        {
+            return DataPackageOperation.Copy;
+        }
+
+        var targetRoot = Path.GetPathRoot(target);
+        return sources.All(s => string.Equals(Path.GetPathRoot(s), targetRoot, StringComparison.OrdinalIgnoreCase))
+            ? DataPackageOperation.Move
+            : DataPackageOperation.Copy;
+    }
+
+    /// <summary>Sets the accepted operation and caption. Returns false when <paramref name="target"/> can't take this drop.</summary>
+    private static bool AcceptDrop(DragEventArgs e, string target, string targetName)
+    {
+        var sources = InternalPaths(e.DataView);
+        if (sources is null && !e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            return false;
+        }
+
+        // Dropping a folder onto itself, or items back into the folder they are already in, does nothing.
+        if (sources is not null && sources.Any(s => string.Equals(Path.TrimEndingDirectorySeparator(s), Path.TrimEndingDirectorySeparator(target), StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        var operation = ChooseOperation(e, sources, target);
+        if (operation == DataPackageOperation.Move && sources is not null
+            && sources.All(s => string.Equals(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(s)), Path.TrimEndingDirectorySeparator(target), StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        e.AcceptedOperation = operation;
+        e.DragUIOverride.Caption = $"{(operation == DataPackageOperation.Move ? "Move" : "Copy")} to {targetName}";
+        e.DragUIOverride.IsCaptionVisible = true;
+        return true;
+    }
+
+    private async Task DropAsync(DragEventArgs e, string target)
+    {
+        if (Browser is null)
+        {
+            return;
+        }
+
+        var deferral = e.GetDeferral();
+        try
+        {
+            var operation = e.AcceptedOperation;
+            var sources = InternalPaths(e.DataView);
+            if (sources is null && e.DataView.Contains(StandardDataFormats.StorageItems))
+            {
+                var items = await e.DataView.GetStorageItemsAsync();
+                sources = items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList();
+            }
+
+            if (sources is { Count: > 0 })
+            {
+                await Browser.TransferAsync(sources, target, operation == DataPackageOperation.Move);
+            }
+        }
+        finally
+        {
+            deferral.Complete();
+        }
+    }
+
+    // Folder items are drop targets of their own; files fall through to the list (current folder).
+    private static FileItemViewModel? DropFolder(object sender) =>
+        (sender as FrameworkElement)?.DataContext is FileItemViewModel { Model.Kind: FileItemKind.Folder } item && FileBrowserViewModel.IsOperable(item)
+            ? item
+            : null;
+
+    private void Item_DragOver(object sender, DragEventArgs e)
+    {
+        if (DropFolder(sender) is { } folder)
+        {
+            if (!AcceptDrop(e, folder.Model.FullPath, folder.Name))
+            {
+                e.AcceptedOperation = DataPackageOperation.None;
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    private async void Item_Drop(object sender, DragEventArgs e)
+    {
+        if (DropFolder(sender) is { } folder)
+        {
+            e.Handled = true;
+            if (e.AcceptedOperation != DataPackageOperation.None)
+            {
+                await DropAsync(e, folder.Model.FullPath);
+            }
+        }
+    }
+
+    private void Items_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.Handled)
+        {
+            return;
+        }
+
+        if (Browser is not { CanModifyFolder: true, CurrentLocation.Path: { } folder } || !AcceptDrop(e, folder, Browser.Title))
+        {
+            e.AcceptedOperation = DataPackageOperation.None;
+        }
+    }
+
+    private async void Items_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Handled || Browser is not { CanModifyFolder: true, CurrentLocation.Path: { } folder } || e.AcceptedOperation == DataPackageOperation.None)
+        {
+            return;
+        }
+
+        await DropAsync(e, folder);
+    }
+
+    private void Menu_Cut(object sender, RoutedEventArgs e) => _ = Browser?.CopySelectionAsync(cut: true);
+    private void Menu_Copy(object sender, RoutedEventArgs e) => _ = Browser?.CopySelectionAsync(cut: false);
+    private void Menu_Rename(object sender, RoutedEventArgs e) => Browser?.RequestRename(_contextItem);
+    private void Menu_Delete(object sender, RoutedEventArgs e) => _ = DeleteSelectionAsync(permanent: false);
+    private void Menu_DeletePermanently(object sender, RoutedEventArgs e) => _ = DeleteSelectionAsync(permanent: true);
+    private void Bg_Paste(object sender, RoutedEventArgs e) => _ = Browser?.PasteAsync();
+    private void Bg_NewFolder(object sender, RoutedEventArgs e) => _ = Browser?.CreateFolderAsync();
+    private void Bg_NewTextFile(object sender, RoutedEventArgs e) => _ = Browser?.CreateTextFileAsync();
 
     // ----- Item context menu ---------------------------------------------------------------
 
@@ -185,12 +438,14 @@ public sealed partial class FileBrowserView : UserControl
 
         RemoveRecentMenuItem.Visibility = Browser.CurrentLocation.Kind == LocationKind.Recent ? Visibility.Visible : Visibility.Collapsed;
 
-        // File operations only make sense on real files and folders (Milestone 3).
-        var showOperations = _contextItem.Model.Kind is FileItemKind.File or FileItemKind.Folder;
-        foreach (var item in new MenuFlyoutItemBase[] { OperationsSeparator, CutMenuItem, CopyMenuItem, RenameMenuItem, DeleteMenuItem })
+        // File operations apply to real files and folders, not to drives or location shortcuts.
+        var showOperations = FileBrowserViewModel.IsOperable(_contextItem);
+        foreach (var item in new MenuFlyoutItemBase[] { OperationsSeparator, CutMenuItem, CopyMenuItem, RenameMenuItem, DeleteMenuItem, DeletePermanentlyMenuItem })
         {
             item.Visibility = showOperations ? Visibility.Visible : Visibility.Collapsed;
         }
+
+        RenameMenuItem.IsEnabled = Browser.SelectedItems.Count == 1;
 
         CopyPathMenuItem.IsEnabled = !_contextItem.IsSample;
         RevealMenuItem.Visibility = showOperations && !_contextItem.IsSample ? Visibility.Visible : Visibility.Collapsed;
@@ -260,6 +515,16 @@ public sealed partial class FileBrowserView : UserControl
         BgHiddenItem.IsChecked = _main.ShowHiddenItems;
         BgHiddenItem.Visibility = onDisk ? Visibility.Visible : Visibility.Collapsed;
         BgRevealItem.Visibility = onDisk ? Visibility.Visible : Visibility.Collapsed;
+
+        var canModify = Browser.CanModifyFolder;
+        foreach (var item in new MenuFlyoutItemBase[] { BgCreateSeparator, BgNewFolderItem, BgNewTextItem, BgPasteItem })
+        {
+            item.Visibility = onDisk ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        BgNewFolderItem.IsEnabled = canModify;
+        BgNewTextItem.IsEnabled = canModify;
+        BgPasteItem.IsEnabled = canModify && Browser.ClipboardHasFiles;
     }
 
     private void Bg_ToggleHidden(object sender, RoutedEventArgs e) => _main.ShowHiddenItems = BgHiddenItem.IsChecked;

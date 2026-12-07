@@ -13,11 +13,16 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     private readonly IMetadataStore _store;
     private readonly INotificationService _notifications;
     private readonly IAppLogger _log;
+    private readonly IFileOperationService _operations;
+    private readonly IFileClipboardService _clipboard;
     private readonly NavigationHistory _history = new();
 
     private List<FileItemViewModel> _allItems = [];
     private List<FileItemViewModel> _selection = [];
     private CancellationTokenSource? _loadCts;
+
+    /// <summary>Paths to select after the next reload (items just created, pasted or renamed).</summary>
+    private HashSet<string>? _pendingSelection;
 
     // Live updates: one watcher for the folder on screen, coalesced into a single silent reload.
     private readonly DispatcherQueue _dispatcher;
@@ -32,8 +37,12 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         IMetadataStore store,
         INotificationService notifications,
         ISettingsService settings,
+        IFileOperationService operations,
+        IFileClipboardService clipboard,
         IAppLogger log)
     {
+        _operations = operations;
+        _clipboard = clipboard;
         _fileSystem = fileSystem;
         _navigation = navigation;
         _store = store;
@@ -60,6 +69,9 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
 
     /// <summary>Raised after the item list is rebuilt, so views can re-apply the selection.</summary>
     public event EventHandler? ItemsReloaded;
+
+    /// <summary>Raised when an item should be renamed interactively (F2, menu, or right after "New folder").</summary>
+    public event EventHandler<FileItemViewModel>? RenameRequested;
 
     /// <summary>Raised when the user asks to open a location in a new tab.</summary>
     public event EventHandler<Location>? OpenInNewTabRequested;
@@ -322,9 +334,9 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         }
 
         // Reloading the same folder keeps the selection (by path, since item view models are rebuilt).
-        var keepSelection = changedLocation
-            ? null
-            : new HashSet<string>(_selection.Select(i => i.Model.FullPath), StringComparer.OrdinalIgnoreCase);
+        var keepSelection = _pendingSelection
+            ?? (changedLocation ? null : new HashSet<string>(_selection.Select(i => i.Model.FullPath), StringComparer.OrdinalIgnoreCase));
+        _pendingSelection = null;
 
         ErrorMessage = null;
         IsLoading = !silent;
@@ -510,6 +522,166 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         }
 
         UpdateBreadcrumb();
+    }
+
+    // ----- File operations (Milestone 3) --------------------------------------------------
+
+    /// <summary>True when the tab shows a real folder whose contents can be changed.</summary>
+    public bool CanModifyFolder => CurrentLocation.IsPhysical && !IsSampleData && ErrorMessage is null && !IsLoading;
+
+    /// <summary>Selected real files and folders (not location shortcuts, drives or sample items).</summary>
+    public IReadOnlyList<string> SelectedPaths =>
+        _selection.Where(IsOperable).Select(i => i.Model.FullPath).ToList();
+
+    public static bool IsOperable(FileItemViewModel item) =>
+        !item.IsSample && item.Model.Kind is FileItemKind.File or FileItemKind.Folder;
+
+    public async Task CopySelectionAsync(bool cut)
+    {
+        var paths = SelectedPaths;
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        if (await _clipboard.SetAsync(paths, cut))
+        {
+            var verb = cut ? "Cut" : "Copied";
+            _notifications.Show($"{verb} {Format.Count(paths.Count, "item")}", "Paste with Ctrl+V here or in Windows Explorer.", NotificationSeverity.Informational);
+        }
+    }
+
+    public bool ClipboardHasFiles => _clipboard.HasFiles;
+
+    public async Task PasteAsync()
+    {
+        if (!CanModifyFolder || CurrentLocation.Path is not { } destination)
+        {
+            return;
+        }
+
+        var content = await _clipboard.GetAsync();
+        if (content is null)
+        {
+            _notifications.Show("Nothing to paste", "Copy or cut files first.", NotificationSeverity.Informational);
+            return;
+        }
+
+        if (content.IsCut && content.Paths.All(p => string.Equals(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(p)), Path.TrimEndingDirectorySeparator(destination), StringComparison.OrdinalIgnoreCase)))
+        {
+            // Pasting a cut item back into its own folder changes nothing; keep the clipboard for the real target.
+            _notifications.Show("Already in this folder", "Open the destination folder, then paste.", NotificationSeverity.Informational);
+            return;
+        }
+
+        var result = await TransferAsync(content.Paths, destination, content.IsCut);
+        if (result.Succeeded && content.IsCut)
+        {
+            // Like Explorer: a cut can be pasted once.
+            _clipboard.Clear();
+        }
+    }
+
+    /// <summary>Copies or moves <paramref name="sources"/> into <paramref name="destination"/> (paste and drop).</summary>
+    public async Task<FileOperationResult> TransferAsync(IReadOnlyList<string> sources, string destination, bool move)
+    {
+        var result = move
+            ? await _operations.MoveAsync(sources, destination)
+            : await _operations.CopyAsync(sources, destination);
+        await AfterOperationAsync(result, move ? "Couldn’t move" : "Couldn’t copy",
+            string.Equals(destination, CurrentLocation.Path, StringComparison.OrdinalIgnoreCase)
+                ? sources.Select(s => Path.Combine(destination, Path.GetFileName(Path.TrimEndingDirectorySeparator(s))))
+                : null);
+        return result;
+    }
+
+    public async Task DeleteSelectionAsync(bool permanent)
+    {
+        var paths = SelectedPaths;
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        var result = await _operations.DeleteAsync(paths, useRecycleBin: !permanent);
+        await AfterOperationAsync(result, "Couldn’t delete", null);
+        if (result.Succeeded)
+        {
+            var where = permanent ? "Permanently deleted" : "Moved to the Recycle Bin";
+            _notifications.Show(where, Format.Count(paths.Count, "item"), NotificationSeverity.Success);
+        }
+    }
+
+    /// <summary>Renames an item. Returns null on success, otherwise the reason to show.</summary>
+    public async Task<string?> RenameAsync(FileItemViewModel item, string newName)
+    {
+        var result = await _operations.RenameAsync(item.Model.FullPath, newName);
+        if (result.Cancelled)
+        {
+            return null;
+        }
+
+        if (!result.Succeeded)
+        {
+            return result.Error;
+        }
+
+        await AfterOperationAsync(result, "Couldn’t rename", result.AffectedPaths);
+        return null;
+    }
+
+    public string? ValidateName(string name) => _operations.ValidateName(name.Trim());
+
+    public Task CreateFolderAsync() => CreateItemAsync("New folder", isFolder: true);
+
+    public Task CreateTextFileAsync() => CreateItemAsync("New Text Document.txt", isFolder: false);
+
+    private async Task CreateItemAsync(string baseName, bool isFolder)
+    {
+        if (!CanModifyFolder || CurrentLocation.Path is not { } folder)
+        {
+            return;
+        }
+
+        var name = _operations.GetUniqueName(folder, baseName);
+        var result = isFolder
+            ? await _operations.CreateFolderAsync(folder, name)
+            : await _operations.CreateFileAsync(folder, name);
+        await AfterOperationAsync(result, isFolder ? "Couldn’t create the folder" : "Couldn’t create the file", result.AffectedPaths);
+
+        // Offer to name it straight away, as Explorer does.
+        if (result.Succeeded && result.AffectedPaths is [var created]
+            && _allItems.FirstOrDefault(i => string.Equals(i.Model.FullPath, created, StringComparison.OrdinalIgnoreCase)) is { } item)
+        {
+            RenameRequested?.Invoke(this, item);
+        }
+    }
+
+    public void RequestRename(FileItemViewModel? item)
+    {
+        if (item is not null && IsOperable(item))
+        {
+            RenameRequested?.Invoke(this, item);
+        }
+    }
+
+    /// <summary>Reports the outcome and reloads right away (not waiting for the watcher), selecting new items.</summary>
+    private async Task AfterOperationAsync(FileOperationResult result, string failureTitle, IEnumerable<string>? select)
+    {
+        if (!result.Succeeded && !result.Cancelled)
+        {
+            _notifications.Show(failureTitle, result.Error ?? "Unknown error.", NotificationSeverity.Error);
+        }
+
+        if (CurrentLocation.IsPhysical)
+        {
+            if (select is not null)
+            {
+                _pendingSelection = new HashSet<string>(select, StringComparer.OrdinalIgnoreCase);
+            }
+
+            await LoadAsync(CurrentLocation, preserveFilter: true, silent: true);
+        }
     }
 
     // ----- Live updates ------------------------------------------------------------------

@@ -8,7 +8,7 @@
   xmlns:vm="using:NexusExplorer.ViewModels">
 
   <UserControl.Resources>
-    <!-- Context menu for an item. Real actions are enabled; Milestone 3 operations are disabled and labeled. -->
+    <!-- Context menu for an item. -->
     <MenuFlyout x:Key="ItemFlyout" Opening="ItemFlyout_Opening">
       <MenuFlyoutItem x:Name="OpenMenuItem" Text="Open" Click="Menu_Open">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon>
@@ -23,17 +23,20 @@
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE738;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
       <MenuFlyoutSeparator x:Name="OperationsSeparator" />
-      <MenuFlyoutItem x:Name="CutMenuItem" IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="Cut">
+      <MenuFlyoutItem x:Name="CutMenuItem" KeyboardAcceleratorTextOverride="Ctrl+X" Text="Cut" Click="Menu_Cut">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C6;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
-      <MenuFlyoutItem x:Name="CopyMenuItem" IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="Copy">
+      <MenuFlyoutItem x:Name="CopyMenuItem" KeyboardAcceleratorTextOverride="Ctrl+C" Text="Copy" Click="Menu_Copy">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
-      <MenuFlyoutItem x:Name="RenameMenuItem" IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="Rename">
+      <MenuFlyoutItem x:Name="RenameMenuItem" KeyboardAcceleratorTextOverride="F2" Text="Rename" Click="Menu_Rename">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AC;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
-      <MenuFlyoutItem x:Name="DeleteMenuItem" IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="Delete">
+      <MenuFlyoutItem x:Name="DeleteMenuItem" KeyboardAcceleratorTextOverride="Del" Text="Delete" Click="Menu_Delete">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="DeletePermanentlyMenuItem" KeyboardAcceleratorTextOverride="Shift+Del" Text="Delete permanently" Click="Menu_DeletePermanently">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE894;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
       <MenuFlyoutSeparator />
       <MenuFlyoutItem x:Name="CopyPathMenuItem" Text="Copy path" Click="Menu_CopyPath">
@@ -72,11 +75,14 @@
       <MenuFlyoutItem x:Name="ClearRecentItem" Text="Clear recent locations" Click="Bg_ClearRecent">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
-      <MenuFlyoutSeparator />
-      <MenuFlyoutItem IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="New folder">
+      <MenuFlyoutSeparator x:Name="BgCreateSeparator" />
+      <MenuFlyoutItem x:Name="BgNewFolderItem" KeyboardAcceleratorTextOverride="Ctrl+Shift+N" Text="New folder" Click="Bg_NewFolder">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F4;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
-      <MenuFlyoutItem IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="Paste">
+      <MenuFlyoutItem x:Name="BgNewTextItem" Text="New text document" Click="Bg_NewTextFile">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A5;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="BgPasteItem" KeyboardAcceleratorTextOverride="Ctrl+V" Text="Paste" Click="Bg_Paste">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE77F;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
       <MenuFlyoutSeparator />
@@ -88,6 +94,9 @@
     <!-- ===== Item templates ===== -->
     <DataTemplate x:Key="GridItemTemplate" x:DataType="vm:FileItemViewModel">
       <Grid
+        AllowDrop="True"
+        DragOver="Item_DragOver"
+        Drop="Item_Drop"
         Width="120"
         Height="134"
         Padding="6,8,6,6"
@@ -135,6 +144,9 @@
 
     <DataTemplate x:Key="ListItemTemplate" x:DataType="vm:FileItemViewModel">
       <Grid
+        AllowDrop="True"
+        DragOver="Item_DragOver"
+        Drop="Item_Drop"
         Height="32"
         Background="Transparent"
         ColumnSpacing="12"
@@ -153,6 +165,9 @@
 
     <DataTemplate x:Key="DetailsItemTemplate" x:DataType="vm:FileItemViewModel">
       <Grid
+        AllowDrop="True"
+        DragOver="Item_DragOver"
+        Drop="Item_Drop"
         Height="34"
         Background="Transparent"
         ContextFlyout="{StaticResource ItemFlyout}"
@@ -259,6 +274,11 @@
       <Grid x:Name="ItemsHost" Grid.Row="3">
         <GridView
           x:Name="GridItems"
+          AllowDrop="True"
+          CanDragItems="True"
+          DragItemsStarting="Items_DragItemsStarting"
+          DragOver="Items_DragOver"
+          Drop="Items_Drop"
           Padding="14,0,14,14"
           ContextFlyout="{StaticResource BackgroundFlyout}"
           DoubleTapped="Items_DoubleTapped"
@@ -266,7 +286,7 @@
           ItemContainerStyle="{StaticResource NexusGridItemStyle}"
           ItemTemplate="{StaticResource GridItemTemplate}"
           ItemsSource="{x:Bind Browser.Items, Mode=OneWay}"
-          KeyDown="Items_KeyDown"
+          PreviewKeyDown="Items_KeyDown"
           SelectionChanged="Items_SelectionChanged"
           SelectionMode="Extended"
           Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsGridView), Mode=OneWay, FallbackValue=Collapsed}">
@@ -277,13 +297,18 @@
 
         <ListView
           x:Name="ListItems"
+          AllowDrop="True"
+          CanDragItems="True"
+          DragItemsStarting="Items_DragItemsStarting"
+          DragOver="Items_DragOver"
+          Drop="Items_Drop"
           Padding="12,0,12,12"
           ContextFlyout="{StaticResource BackgroundFlyout}"
           DoubleTapped="Items_DoubleTapped"
           ItemContainerStyle="{StaticResource NexusRowItemStyle}"
           ItemTemplate="{StaticResource ListItemTemplate}"
           ItemsSource="{x:Bind Browser.Items, Mode=OneWay}"
-          KeyDown="Items_KeyDown"
+          PreviewKeyDown="Items_KeyDown"
           SelectionChanged="Items_SelectionChanged"
           SelectionMode="Extended"
           Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsListView), Mode=OneWay, FallbackValue=Collapsed}">
@@ -294,13 +319,18 @@
 
         <ListView
           x:Name="DetailsItems"
+          AllowDrop="True"
+          CanDragItems="True"
+          DragItemsStarting="Items_DragItemsStarting"
+          DragOver="Items_DragOver"
+          Drop="Items_Drop"
           Padding="12,0,12,12"
           ContextFlyout="{StaticResource BackgroundFlyout}"
           DoubleTapped="Items_DoubleTapped"
           ItemContainerStyle="{StaticResource NexusRowItemStyle}"
           ItemTemplate="{StaticResource DetailsItemTemplate}"
           ItemsSource="{x:Bind Browser.Items, Mode=OneWay}"
-          KeyDown="Items_KeyDown"
+          PreviewKeyDown="Items_KeyDown"
           SelectionChanged="Items_SelectionChanged"
           SelectionMode="Extended"
           Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsDetailsView), Mode=OneWay, FallbackValue=Collapsed}">

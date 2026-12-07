@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
         _settings = settings;
         _log = log;
         InitializeComponent();
+        ShellFileOperationService.OwnerWindow = WinRT.Interop.WindowNative.GetWindowHandle(this);
 
         ConfigureTitleBar();
         ConfigureWindow();
