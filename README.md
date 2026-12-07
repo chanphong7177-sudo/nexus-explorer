@@ -108,7 +108,7 @@ Versions are pinned centrally in `Directory.Packages.props`.
   message instead of an empty folder. Unreadable entries inside a folder are skipped and logged.
 - Any folder (not just libraries and drives) can be pinned to Favorites and appears in Recent.
 
-![Real Documents folder](docs/screenshots/m2-01-documents-real.png)
+![Live folder view](docs/screenshots/m2-02-live-update.png)
 
 ## File operations (Milestone 3)
 
