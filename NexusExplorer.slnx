@@ -1,5 +1,11 @@
 <Solution>
+  <!-- WinUI 3 cannot build for Any CPU, so the solution only offers real platforms. x64 is the default. -->
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="ARM64" />
+  </Configurations>
   <Folder Name="/src/">
     <Project Path="src/NexusExplorer/NexusExplorer.csproj" />
+    <Project Path="src/NexusExplorer.Setup/NexusExplorer.Setup.csproj" />
   </Folder>
 </Solution>

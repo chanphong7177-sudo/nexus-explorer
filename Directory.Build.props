@@ -17,7 +17,7 @@
     <Company>NEXUS</Company>
     <Product>NEXUS Explorer</Product>
     <Copyright>Copyright © 2026 NEXUS Explorer contributors</Copyright>
-    <Version>0.1.0</Version>
-    <InformationalVersion>0.1.0-milestone1</InformationalVersion>
+    <Version>0.6.0</Version>
+    <InformationalVersion>0.6.0-milestone6</InformationalVersion>
   </PropertyGroup>
 </Project>

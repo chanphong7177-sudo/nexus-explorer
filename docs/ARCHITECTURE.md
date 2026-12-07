@@ -1,4 +1,4 @@
-# NEXUS Explorer — Architecture (Milestone 4)
+# NEXUS Explorer — Architecture (Milestone 6)
 
 ## Repository
 
@@ -9,8 +9,13 @@ Better explorer/
 ├─ Directory.Packages.props    central package versions
 ├─ .editorconfig / .gitignore
 ├─ NexusExplorer.slnx
-├─ scripts/build.ps1, run.ps1
+├─ scripts/build.ps1, run.ps1, package.ps1
 ├─ docs/ARCHITECTURE.md, screenshots/
+├─ src/NexusExplorer.Setup/    installer and uninstaller (one exe, see "Packaging")
+│  ├─ Program.cs, InstallFlow.cs, UninstallFlow.cs
+│  ├─ Core/                    Installer, Uninstaller, SafePaths, FolderRemover, registry entry, options
+│  ├─ Native/                  Task Dialog, IShellLink (source-generated COM) and Win32 imports
+│  └─ Ui/                      Dialogs: plain pages and a progress page that runs work on a background thread
 └─ src/NexusExplorer/
    ├─ App.xaml(.cs)            DI container, startup, global exception handling
    ├─ MainWindow.xaml(.cs)     title bar + tabs, toolbar, body, status bar
@@ -134,9 +139,37 @@ history, breadcrumbs and session restore for free.
   `FileBrowserViewModel` while the page is open, cancelled when it navigates away).
   `FileBrowserView` shows the item list, the duplicates panel or the storage panel by page kind.
 
+## Packaging (Milestone 6)
+
+- `scripts/package.ps1` publishes the app self-contained, publishes `NexusExplorer.Setup` without a
+  payload as `Uninstall.exe` into the app folder, zips the folder, then publishes the setup again
+  with the zip as an embedded resource. Version comes from `Directory.Build.props` for every project.
+- `NexusExplorer.csproj` has a `NexusCopyXamlToPublish` target. Unpackaged WinUI publish does not
+  copy `*.xbf` and `NexusExplorer.pri`; without them `InitializeComponent` throws
+  `XamlParseException` at start.
+- The setup is a single self-contained exe with no UI framework: `Ui/Dialogs` wraps
+  `TaskDialogIndirect` (comctl32 v6 via `app.manifest`, structs packed to 1 byte as in
+  `commctrl.h`). The progress page starts the work on `TDN_CREATED`, reads the latest progress on
+  `TDN_TIMER`, and vetoes Cancel/close while work runs (it cancels the token instead and closes
+  when the work ends), so the window never freezes and never closes mid-swap.
+- Install = unpack to `<dir>.new-xxxx`, check the app exe is there, rename `<dir>` to
+  `<dir>.old-xxxx`, rename the new folder into place, delete the old one. Any failure before the
+  last rename puts the old folder back. Leftover `.new-*` / `.old-*` folders are removed on the next run.
+- `SafePaths.EnsureSafeAppDirectory` guards every folder the setup replaces or deletes: no drive
+  roots, no known Windows or user folders, and the folder must be empty or contain `NexusExplorer.exe`.
+  `FolderRemover` deletes file by file, removes junctions as links without entering them, and
+  uses non-recursive folder deletes.
+- `Uninstall.exe` cannot delete itself, so it copies itself to `%TEMP%` and the copy does the work
+  (`/relocated`). In `/quiet` mode the original waits for the copy and returns its exit code. A
+  hidden `cmd` deletes the temporary copy (and the original `Uninstall.exe` if it was still held)
+  a few seconds later, but only once the app itself is gone.
+- Per-user entry: `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\NexusExplorer`
+  (`UninstallString`, `QuietUninstallString`, `DisplayIcon`, `EstimatedSize`, and
+  `NexusDesktopShortcut` so an update keeps the user's shortcut choice).
+
 ## Extension points for later milestones
 
 | Milestone | Hook |
 | --- | --- |
 | Indexed search (after M5) | `ISearchService` is the seam: an index-backed implementation can replace the file walk; `IMetadataStore` migrations hold the index tables |
-| M6 | settings model and shortcut registry are data-driven |
+| Signing and updates | `package.ps1` is the single place to add `signtool`; an update check can compare against `DisplayVersion` in the uninstall key |

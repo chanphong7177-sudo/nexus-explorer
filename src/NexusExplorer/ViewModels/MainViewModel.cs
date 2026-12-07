@@ -106,7 +106,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string ThemeGlyph => _theme.EffectiveTheme == ElementTheme.Dark ? "" : "";
     public string ThemeToolTip => "Toggle light / dark theme (Ctrl+Shift+L)";
-    public string VersionText => "NEXUS Explorer 0.5.0  ·  Milestone 5";
+    public string VersionText => "NEXUS Explorer 0.6.0  ·  Milestone 6";
     public string DataFolderText => AppPaths.DataDirectory;
 
     public int ThemeIndex

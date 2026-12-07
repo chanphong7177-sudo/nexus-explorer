@@ -26,6 +26,8 @@
     <RuntimeIdentifier Condition="'$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(Platform)' == 'x86'">win-x86</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <!-- A solution build may still pass Platform=AnyCPU as a global property (which Directory.Build.props cannot override). -->
+    <RuntimeIdentifier Condition="'$(Platform)' == 'AnyCPU' Or '$(Platform)' == 'Any CPU'">win-x64</RuntimeIdentifier>
   </PropertyGroup>
 
   <ItemGroup>
@@ -39,5 +41,21 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
+
+  <!--
+    Unpackaged WinUI 3 publish leaves out the compiled XAML (*.xbf) and the app's resource index
+    (NexusExplorer.pri), so a published build fails at startup with "XAML parsing failed".
+    Copy them from the build output into the publish folder.
+  -->
+  <Target Name="NexusCopyXamlToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_NexusXamlFiles Include="$(OutDir)**\*.xbf" />
+      <_NexusXamlFiles Include="$(OutDir)$(AssemblyName).pri" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(_NexusXamlFiles)"
+      DestinationFiles="@(_NexusXamlFiles->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
+      SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

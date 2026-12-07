@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    NEXUS Explorer Setup: a small per-user installer and uninstaller.
+
+    One project, two outputs (see scripts/package.ps1):
+      * Uninstall.exe  - published without a payload. Copied into the app folder.
+      * Setup.exe      - published with -p:NexusPayloadZip=<path to payload.zip>.
+                         The zip (the published app plus Uninstall.exe) is embedded as a resource.
+
+    The UI is the Windows Task Dialog (comctl32 v6) called through P/Invoke, so the setup needs
+    neither WinForms nor WPF. Shortcuts use IShellLink through source-generated COM interop.
+    No NuGet packages are used.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>NexusExplorer.Setup</RootNamespace>
+    <AssemblyName>NexusExplorer.Setup</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\NexusExplorer\Assets\NexusExplorer.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+    <Platforms>x64;ARM64</Platforms>
+
+    <!-- One exe with the .NET runtime inside, so the target PC needs nothing installed first. -->
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Trimming would need the ILLink package from NuGet. Left off on purpose. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == ''">
+    <RuntimeIdentifier Condition="'$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'AnyCPU' Or '$(Platform)' == 'Any CPU'">win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <!-- The app payload. Only present when the package script passes NexusPayloadZip. -->
+  <ItemGroup Condition="'$(NexusPayloadZip)' != ''">
+    <EmbeddedResource Include="$(NexusPayloadZip)" LogicalName="NexusExplorer.Payload.zip" />
+  </ItemGroup>
+
+  <Target Name="NexusCheckPayload" BeforeTargets="CoreCompile" Condition="'$(NexusPayloadZip)' != ''">
+    <Error Condition="!Exists('$(NexusPayloadZip)')" Text="Payload zip not found: $(NexusPayloadZip)" />
+    <Message Importance="high" Text="NEXUS Setup: embedding payload $(NexusPayloadZip)" />
+  </Target>
+
+</Project>

@@ -2,11 +2,25 @@
 
 A premium native file explorer for Windows, built with WinUI 3 and the Windows App SDK.
 
-**Status: Milestone 4 (preview and dual pane).** Folders show what is actually on disk, files open
-with their default app, listings update live, and files can be copied, moved, renamed, deleted (to
-the Recycle Bin), created, cut/copied/pasted (interoperable with Windows Explorer) and dragged and
-dropped. The details pane now previews images, text and code, PDFs, audio and video, zip archives
-and folders; grid view shows real thumbnails; and any tab can split into two side-by-side panes.
+**Status: Milestone 6 (installer).** Folders show what is actually on disk, files open with their
+default app, listings update live, and files can be copied, moved, renamed, deleted (to the Recycle
+Bin), created, cut/copied/pasted and dragged and dropped. The details pane previews images, text and
+code, PDFs, audio and video, zip archives and folders; any tab can split into two panes. Search,
+duplicate finder, storage analyzer and batch rename are in. NEXUS now ships as a normal Windows
+installer with Start menu and desktop shortcuts and an entry in *Settings > Apps*.
+
+## Install
+
+Run `NexusExplorer-Setup-<version>-x64.exe` (build it with `./scripts/package.ps1`, see below).
+
+- Installs for the current Windows account only, to `%LOCALAPPDATA%\Programs\NEXUS Explorer`.
+  No administrator rights, and nothing else to install first: .NET and the Windows App SDK are inside.
+- Creates a Start menu shortcut, and a desktop shortcut unless you untick it.
+- Shows up in *Settings > Apps > Installed apps*, where *Uninstall* removes it again.
+- Running Setup again updates in place. Settings, favorites and history (in
+  `%LOCALAPPDATA%\NexusExplorer`) are kept on update and on uninstall unless you ask to delete them.
+- The files are not code-signed yet, so Windows SmartScreen shows *Windows protected your PC* the
+  first time. Click *More info*, then *Run anyway*.
 
 ![Home](docs/screenshots/01-home-dark.png)
 
@@ -30,7 +44,7 @@ Windows App SDK runtime copied next to the exe.
 ./scripts/run.ps1 -NoBuild          # launch last build
 ```
 
-Or directly:
+Or directly (the solution `NexusExplorer.slnx` builds both projects, x64 by default):
 
 ```powershell
 dotnet build src/NexusExplorer/NexusExplorer.csproj -c Debug -p:Platform=x64
@@ -175,9 +189,61 @@ preview pane on the right, thumbnails in grid view, and dual panes in one tab.
   - Swaps and chains (`a→b`, `b→c`) work: items are moved to temporary names first. If any rename
     fails, everything already renamed is moved back.
 
+## Packaging and installer (Milestone 6)
+
+```powershell
+./scripts/package.ps1                  # full build: app publish, uninstaller, payload, setup
+./scripts/package.ps1 -SkipAppPublish  # reuse the last app publish (when only the setup changed)
+```
+
+Output in `artifacts/package/<version>/`:
+
+| File | What it is |
+| --- | --- |
+| `NexusExplorer-Setup-<version>-x64.exe` | The installer (about 160 MB: the app, .NET and the Windows App SDK) |
+| `NexusExplorer-<version>-x64-portable.zip` | Portable build: unzip anywhere and run `NexusExplorer.exe` |
+| `SHA256SUMS.txt` | Checksums of both |
+
+How it fits together:
+
+1. The app is published self-contained (`dotnet publish -r win-x64 --self-contained`). A target in
+   `NexusExplorer.csproj` copies the compiled XAML (`*.xbf`) and `NexusExplorer.pri` into the
+   publish folder. Unpackaged WinUI publish leaves them out, and without them the app crashes at start.
+2. `src/NexusExplorer.Setup` is published once without a payload and copied into the app folder as
+   `Uninstall.exe`.
+3. The app folder is zipped, and the setup project is published again with the zip embedded
+   (`-p:NexusPayloadZip=...`). With a payload the exe installs; without one it uninstalls.
+
+The setup has no WinForms or WPF. Its windows are the standard Windows *Task Dialog* (the same
+dialogs Windows itself uses), called directly, and shortcuts are made through the shell's
+`IShellLink`. It uses no NuGet packages.
+
+Install steps, in order: unpack into a sibling folder (`NEXUS Explorer.new-xxxx`), then swap it in
+for the old folder, then create shortcuts and the *Installed apps* entry. If unpacking fails or you
+press *Cancel*, the old version is left as it was. Setup refuses to install into a drive root, a
+Windows or user folder, or a folder that already has other files in it, and stops if NEXUS is open.
+
+Command line (for scripts and package managers):
+
+| Command | Does |
+| --- | --- |
+| `Setup.exe /quiet` | Install with no window |
+| `Setup.exe /quiet /launch` | Install silently, then open the app |
+| `Setup.exe /nodesktop` | No desktop shortcut |
+| `Setup.exe /dir="D:\Apps\NEXUS Explorer"` | Install somewhere else (an empty or earlier NEXUS folder) |
+| `Uninstall.exe` | Remove, with a confirmation window |
+| `Uninstall.exe /quiet` | Remove silently, keep settings |
+| `Uninstall.exe /quiet /purge` | Remove silently, also delete settings, favorites and history |
+| `/log="C:\temp\setup.log"` | Log file (default `%TEMP%\NexusExplorer-Setup.log`) |
+
+Exit codes: `0` done, `1` failed, `2` cancelled, `3` NEXUS is open, `87` bad arguments.
+
+Not done yet: code signing, MSIX / Microsoft Store packaging, ARM64 packages (the projects build for
+ARM64 but the installer has only been produced and tested for x64), and automatic updates.
+
 ## Placeholders
 
-Nothing is shown as "coming later" in this milestone. Packaging and an installer are Milestone 6.
+Nothing is shown as "coming later" in this milestone.
 
 ## Keyboard shortcuts
 
