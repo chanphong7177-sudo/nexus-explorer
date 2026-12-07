@@ -1,0 +1,57 @@
+using System.Globalization;
+
+namespace NexusExplorer.Helpers;
+
+/// <summary>Human-readable formatting for sizes, dates and counts.</summary>
+public static class Format
+{
+    private static readonly string[] Units = ["bytes", "KB", "MB", "GB", "TB", "PB"];
+
+    public static string Bytes(long? bytes)
+    {
+        if (bytes is null)
+        {
+            return string.Empty;
+        }
+
+        double value = bytes.Value;
+        var unit = 0;
+        while (value >= 1024 && unit < Units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+
+        return unit == 0
+            ? $"{bytes.Value:N0} {(bytes.Value == 1 ? "byte" : "bytes")}"
+            : value.ToString(value >= 100 ? "0" : value >= 10 ? "0.#" : "0.##", CultureInfo.CurrentCulture) + " " + Units[unit];
+    }
+
+    public static string Date(DateTimeOffset? value) =>
+        value is null ? string.Empty : value.Value.LocalDateTime.ToString("MMM d, yyyy  HH:mm", CultureInfo.CurrentCulture);
+
+    public static string LongDate(DateTimeOffset? value) =>
+        value is null ? string.Empty : value.Value.LocalDateTime.ToString("dddd, MMMM d, yyyy 'at' HH:mm", CultureInfo.CurrentCulture);
+
+    public static string Relative(DateTimeOffset? value)
+    {
+        if (value is null)
+        {
+            return string.Empty;
+        }
+
+        var delta = DateTimeOffset.Now - value.Value;
+        return delta.TotalSeconds switch
+        {
+            < 60 => "Just now",
+            < 3600 => $"{(int)delta.TotalMinutes} min ago",
+            < 86400 => $"{(int)delta.TotalHours} h ago",
+            < 86400 * 2 => "Yesterday",
+            < 86400 * 7 => $"{(int)delta.TotalDays} days ago",
+            _ => Date(value),
+        };
+    }
+
+    public static string Count(int count, string singular, string? plural = null) =>
+        $"{count:N0} {(count == 1 ? singular : plural ?? singular + "s")}";
+}

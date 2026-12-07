@@ -1,0 +1,23 @@
+<Project>
+  <!--
+    Shared build settings for every project in the NEXUS Explorer solution.
+    Imported automatically by MSBuild before each project file.
+  -->
+  <PropertyGroup>
+    <!-- WinUI 3 cannot build for AnyCPU. Default to x64 when no platform is passed. -->
+    <Platform Condition="'$(Platform)' == '' Or '$(Platform)' == 'AnyCPU'">x64</Platform>
+
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- 'preview' enables CommunityToolkit.Mvvm partial-property generators (WinRT/AOT friendly). -->
+    <LangVersion>preview</LangVersion>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+
+    <Company>NEXUS</Company>
+    <Product>NEXUS Explorer</Product>
+    <Copyright>Copyright © 2026 NEXUS Explorer contributors</Copyright>
+    <Version>0.1.0</Version>
+    <InformationalVersion>0.1.0-milestone1</InformationalVersion>
+  </PropertyGroup>
+</Project>

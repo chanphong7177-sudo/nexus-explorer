@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+  x:Class="NexusExplorer.Views.ShortcutsView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:services="using:NexusExplorer.Services">
+  <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto">
+    <ItemsControl x:Name="ShortcutList" Width="420">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="services:ShortcutDefinition">
+          <Grid Padding="0,7" BorderBrush="{ThemeResource NexusDividerBrush}" BorderThickness="0,0,0,1">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="90" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind Category}" />
+            <TextBlock Grid.Column="1" Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Description}" />
+            <TextBlock Grid.Column="2" FontFamily="Cascadia Mono, Consolas" Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind GestureText}" />
+          </Grid>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </ScrollViewer>
+</UserControl>

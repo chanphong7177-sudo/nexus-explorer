@@ -1,0 +1,10 @@
+global using System.Collections.ObjectModel;
+global using CommunityToolkit.Mvvm.ComponentModel;
+global using CommunityToolkit.Mvvm.Input;
+global using NexusExplorer.Helpers;
+global using NexusExplorer.Models;
+global using NexusExplorer.Services;
+global using NexusExplorer.Services.Data;
+global using NexusExplorer.Services.FileSystem;
+global using NexusExplorer.Services.Navigation;
+global using NexusExplorer.ViewModels;

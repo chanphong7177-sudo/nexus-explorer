@@ -1,0 +1,111 @@
+using System.Windows.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+
+namespace NexusExplorer.Services;
+
+/// <summary>A key + modifier combination.</summary>
+public sealed record KeyGesture(VirtualKey Key, VirtualKeyModifiers Modifiers = VirtualKeyModifiers.None)
+{
+    public override string ToString()
+    {
+        var parts = new List<string>();
+        if (Modifiers.HasFlag(VirtualKeyModifiers.Control)) parts.Add("Ctrl");
+        if (Modifiers.HasFlag(VirtualKeyModifiers.Shift)) parts.Add("Shift");
+        if (Modifiers.HasFlag(VirtualKeyModifiers.Menu)) parts.Add("Alt");
+        parts.Add(KeyName(Key));
+        return string.Join("+", parts);
+    }
+
+    private static string KeyName(VirtualKey key) => key switch
+    {
+        VirtualKey.Left => "Left",
+        VirtualKey.Right => "Right",
+        VirtualKey.Up => "Up",
+        VirtualKey.Number1 => "1",
+        VirtualKey.Number2 => "2",
+        VirtualKey.Number3 => "3",
+        (VirtualKey)191 => "/",
+        _ => key.ToString(),
+    };
+}
+
+/// <summary>A named, documented command reachable from the keyboard.</summary>
+public sealed record ShortcutDefinition(string Id, string Category, string Description, IReadOnlyList<KeyGesture> Gestures)
+{
+    public string GestureText => string.Join("   or   ", Gestures.Select(g => g.ToString()));
+}
+
+public interface IShortcutService
+{
+    IReadOnlyList<ShortcutDefinition> Definitions { get; }
+
+    /// <summary>Creates keyboard accelerators on <paramref name="root"/> for every definition that has a command.</summary>
+    void Attach(UIElement root, IReadOnlyDictionary<string, ICommand> commands);
+}
+
+/// <summary>
+/// Central registry of keyboard shortcuts. Definitions are data; commands are supplied by the
+/// window that owns them, so new features register a shortcut by adding one line here and
+/// one command mapping.
+/// </summary>
+public sealed class ShortcutService : IShortcutService
+{
+    private const VirtualKeyModifiers Ctrl = VirtualKeyModifiers.Control;
+    private const VirtualKeyModifiers Shift = VirtualKeyModifiers.Shift;
+    private const VirtualKeyModifiers Alt = VirtualKeyModifiers.Menu;
+
+    public IReadOnlyList<ShortcutDefinition> Definitions { get; } =
+    [
+        new("tab.new", "Tabs", "New tab", [new(VirtualKey.T, Ctrl)]),
+        new("tab.close", "Tabs", "Close tab", [new(VirtualKey.W, Ctrl), new(VirtualKey.F4, Ctrl)]),
+        new("tab.reopen", "Tabs", "Reopen closed tab", [new(VirtualKey.T, Ctrl | Shift)]),
+        new("tab.next", "Tabs", "Next tab", [new(VirtualKey.Tab, Ctrl), new(VirtualKey.PageDown, Ctrl)]),
+        new("tab.previous", "Tabs", "Previous tab", [new(VirtualKey.Tab, Ctrl | Shift), new(VirtualKey.PageUp, Ctrl)]),
+
+        new("nav.back", "Navigation", "Back", [new(VirtualKey.Left, Alt)]),
+        new("nav.forward", "Navigation", "Forward", [new(VirtualKey.Right, Alt)]),
+        new("nav.up", "Navigation", "Up one level", [new(VirtualKey.Up, Alt)]),
+        new("nav.refresh", "Navigation", "Refresh", [new(VirtualKey.F5), new(VirtualKey.R, Ctrl)]),
+        new("nav.home", "Navigation", "Go to Home", [new(VirtualKey.Home, Alt)]),
+
+        new("search.focus", "Search", "Filter current folder", [new(VirtualKey.F, Ctrl), new(VirtualKey.E, Ctrl)]),
+
+        new("view.grid", "View", "Grid view", [new(VirtualKey.Number1, Ctrl | Shift)]),
+        new("view.list", "View", "List view", [new(VirtualKey.Number2, Ctrl | Shift)]),
+        new("view.details", "View", "Details view", [new(VirtualKey.Number3, Ctrl | Shift)]),
+        new("layout.sidebar", "View", "Show or hide sidebar", [new(VirtualKey.B, Ctrl)]),
+        new("layout.inspector", "View", "Show or hide inspector", [new(VirtualKey.I, Ctrl), new(VirtualKey.P, Alt)]),
+        new("theme.toggle", "View", "Toggle light / dark theme", [new(VirtualKey.L, Ctrl | Shift)]),
+
+        new("help.shortcuts", "Help", "Keyboard shortcuts", [new(VirtualKey.F1), new((VirtualKey)191, Ctrl)]),
+    ];
+
+    public void Attach(UIElement root, IReadOnlyDictionary<string, ICommand> commands)
+    {
+        root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        foreach (var definition in Definitions)
+        {
+            if (!commands.TryGetValue(definition.Id, out var command))
+            {
+                continue;
+            }
+
+            foreach (var gesture in definition.Gestures)
+            {
+                var accelerator = new KeyboardAccelerator { Key = gesture.Key, Modifiers = gesture.Modifiers };
+                accelerator.Invoked += (_, args) =>
+                {
+                    if (command.CanExecute(null))
+                    {
+                        command.Execute(null);
+                    }
+
+                    args.Handled = true;
+                };
+                root.KeyboardAccelerators.Add(accelerator);
+            }
+        }
+    }
+}

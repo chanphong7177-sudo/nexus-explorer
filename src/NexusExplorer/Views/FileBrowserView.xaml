@@ -1,0 +1,328 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+  x:Class="NexusExplorer.Views.FileBrowserView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:helpers="using:NexusExplorer.Helpers"
+  xmlns:views="using:NexusExplorer.Views"
+  xmlns:vm="using:NexusExplorer.ViewModels">
+
+  <UserControl.Resources>
+    <!-- Context menu for an item. Real actions are enabled; Milestone 3 operations are disabled and labeled. -->
+    <MenuFlyout x:Key="ItemFlyout" Opening="ItemFlyout_Opening">
+      <MenuFlyoutItem x:Name="OpenMenuItem" Text="Open" Click="Menu_Open">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="OpenInNewTabMenuItem" Text="Open in new tab" Click="Menu_OpenInNewTab">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A7;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="PinMenuItem" Text="Add to Favorites" Click="Menu_TogglePin">
+        <MenuFlyoutItem.Icon><FontIcon x:Name="PinMenuIcon" Glyph="&#xE718;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="RemoveRecentMenuItem" Text="Remove from Recent" Click="Menu_RemoveRecent">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE738;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutSeparator x:Name="OperationsSeparator" />
+      <MenuFlyoutItem x:Name="CutMenuItem" IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="Cut">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C6;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="CopyMenuItem" IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="Copy">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="RenameMenuItem" IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="Rename">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AC;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="DeleteMenuItem" IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="Delete">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutSeparator />
+      <MenuFlyoutItem x:Name="CopyPathMenuItem" Text="Copy path" Click="Menu_CopyPath">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71B;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem Text="Properties" Click="Menu_Properties">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE946;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+    </MenuFlyout>
+
+    <!-- Context menu for empty space. -->
+    <MenuFlyout x:Key="BackgroundFlyout" Opening="BackgroundFlyout_Opening">
+      <MenuFlyoutSubItem Text="View">
+        <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xF0E2;" /></MenuFlyoutSubItem.Icon>
+        <RadioMenuFlyoutItem x:Name="BgGridItem" GroupName="ViewMode" Text="Grid" Click="Bg_Grid" />
+        <RadioMenuFlyoutItem x:Name="BgListItem" GroupName="ViewMode" Text="List" Click="Bg_List" />
+        <RadioMenuFlyoutItem x:Name="BgDetailsItem" GroupName="ViewMode" Text="Details" Click="Bg_Details" />
+      </MenuFlyoutSubItem>
+      <MenuFlyoutSubItem x:Name="SortSubMenu" Text="Sort by">
+        <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE8CB;" /></MenuFlyoutSubItem.Icon>
+        <RadioMenuFlyoutItem x:Name="SortNameItem" GroupName="Sort" Text="Name" Click="Sort_Name" />
+        <RadioMenuFlyoutItem x:Name="SortDateItem" GroupName="Sort" Text="Date modified" Click="Sort_Date" />
+        <RadioMenuFlyoutItem x:Name="SortTypeItem" GroupName="Sort" Text="Type" Click="Sort_Type" />
+        <RadioMenuFlyoutItem x:Name="SortSizeItem" GroupName="Sort" Text="Size" Click="Sort_Size" />
+      </MenuFlyoutSubItem>
+      <MenuFlyoutItem Text="Refresh" Click="Bg_Refresh">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="ClearRecentItem" Text="Clear recent locations" Click="Bg_ClearRecent">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutSeparator />
+      <MenuFlyoutItem IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="New folder">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F4;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem IsEnabled="False" KeyboardAcceleratorTextOverride="Milestone 3" Text="Paste">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE77F;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutSeparator />
+      <MenuFlyoutItem Text="Select all" Click="Bg_SelectAll">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B3;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+    </MenuFlyout>
+
+    <!-- ===== Item templates ===== -->
+    <DataTemplate x:Key="GridItemTemplate" x:DataType="vm:FileItemViewModel">
+      <Grid
+        Width="120"
+        Height="134"
+        Padding="6,8,6,6"
+        Background="Transparent"
+        ContextFlyout="{StaticResource ItemFlyout}"
+        RowSpacing="2"
+        ToolTipService.ToolTip="{x:Bind ToolTipText}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border
+          Width="58"
+          Height="58"
+          Margin="0,0,0,8"
+          HorizontalAlignment="Center"
+          Background="{x:Bind TintBrush}"
+          CornerRadius="14">
+          <FontIcon FontSize="26" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
+        </Border>
+        <TextBlock
+          Grid.Row="1"
+          MaxLines="2"
+          FontSize="12"
+          Style="{StaticResource NexusBodyTextStyle}"
+          Text="{x:Bind Name}"
+          TextAlignment="Center"
+          TextWrapping="Wrap" />
+        <TextBlock
+          Grid.Row="2"
+          FontSize="11"
+          Style="{StaticResource NexusTertiaryTextStyle}"
+          Text="{x:Bind SubtitleText}"
+          TextAlignment="Center" />
+        <ProgressBar
+          Grid.Row="3"
+          Margin="10,4,10,0"
+          Maximum="100"
+          Value="{x:Bind UsagePercent}"
+          Visibility="{x:Bind UsageVisibility}" />
+      </Grid>
+    </DataTemplate>
+
+    <DataTemplate x:Key="ListItemTemplate" x:DataType="vm:FileItemViewModel">
+      <Grid
+        Height="32"
+        Background="Transparent"
+        ColumnSpacing="12"
+        ContextFlyout="{StaticResource ItemFlyout}"
+        ToolTipService.ToolTip="{x:Bind ToolTipText}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <FontIcon VerticalAlignment="Center" FontSize="16" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
+        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Name}" />
+        <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind SubtitleText}" />
+      </Grid>
+    </DataTemplate>
+
+    <DataTemplate x:Key="DetailsItemTemplate" x:DataType="vm:FileItemViewModel">
+      <Grid
+        Height="34"
+        Background="Transparent"
+        ContextFlyout="{StaticResource ItemFlyout}"
+        ToolTipService.ToolTip="{x:Bind ToolTipText}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MinWidth="160" />
+          <ColumnDefinition Width="150" />
+          <ColumnDefinition Width="150" />
+          <ColumnDefinition Width="100" />
+        </Grid.ColumnDefinitions>
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <FontIcon VerticalAlignment="Center" FontSize="16" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
+          <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Name}" />
+        </Grid>
+        <TextBlock Grid.Column="1" Padding="10,0" VerticalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind DateText}" />
+        <TextBlock Grid.Column="2" Padding="10,0" VerticalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind TypeText}" />
+        <TextBlock Grid.Column="3" Padding="10,0" VerticalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind SizeText}" TextAlignment="Right" />
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Grid x:Name="RootGrid">
+    <!-- Home dashboard -->
+    <views:HomeView
+      x:Name="Home"
+      Browser="{x:Bind Browser, Mode=OneWay}"
+      Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsHome), Mode=OneWay, FallbackValue=Collapsed}" />
+
+    <!-- Folder / page browser -->
+    <Grid x:Name="BrowserHost" Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsBrowsing), Mode=OneWay, FallbackValue=Collapsed}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <!-- Page header -->
+      <Grid Grid.Row="0" Padding="20,16,20,10" ColumnSpacing="12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Spacing="2">
+          <TextBlock Style="{StaticResource NexusTitleTextStyle}" Text="{x:Bind Browser.Title, Mode=OneWay, FallbackValue=''}" />
+          <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind Browser.ItemCountText, Mode=OneWay, FallbackValue=''}" />
+        </StackPanel>
+        <Border
+          Grid.Column="1"
+          Background="{ThemeResource NexusSampleSubtleBrush}"
+          Style="{StaticResource NexusBadgeBorderStyle}"
+          Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsSampleData), Mode=OneWay, FallbackValue=Collapsed}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon FontSize="11" Foreground="{ThemeResource NexusSampleBrush}" Glyph="&#xE9CE;" />
+            <TextBlock FontSize="11" Foreground="{ThemeResource NexusSampleBrush}" Text="Sample content · real browsing arrives in Milestone 2" />
+          </StackPanel>
+        </Border>
+        <Border
+          Grid.Column="1"
+          Background="{ThemeResource NexusLiveSubtleBrush}"
+          Style="{StaticResource NexusBadgeBorderStyle}"
+          Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsLivePage), Mode=OneWay, FallbackValue=Collapsed}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Ellipse Width="6" Height="6" Fill="{ThemeResource NexusLiveBrush}" />
+            <TextBlock FontSize="11" Foreground="{ThemeResource NexusLiveBrush}" Text="Live data from this PC" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <ProgressBar Grid.Row="1" Margin="20,0" IsIndeterminate="True" Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsLoading), Mode=OneWay, FallbackValue=Collapsed}" />
+
+      <!-- Details column headers -->
+      <Grid
+        Grid.Row="2"
+        Margin="16,0,16,4"
+        Padding="4,0,8,0"
+        BorderBrush="{ThemeResource NexusDividerBrush}"
+        BorderThickness="0,0,0,1"
+        Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsDetailsView), Mode=OneWay, FallbackValue=Collapsed}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MinWidth="160" />
+          <ColumnDefinition Width="150" />
+          <ColumnDefinition Width="150" />
+          <ColumnDefinition Width="100" />
+        </Grid.ColumnDefinitions>
+        <Button Click="Header_Name" Style="{StaticResource NexusColumnHeaderButtonStyle}">
+          <Grid><TextBlock Text="Name" /><FontIcon HorizontalAlignment="Right" FontSize="10" Glyph="{x:Bind Browser.NameSortGlyph, Mode=OneWay, FallbackValue=''}" /></Grid>
+        </Button>
+        <Button Grid.Column="1" Click="Header_Date" Style="{StaticResource NexusColumnHeaderButtonStyle}">
+          <Grid><TextBlock Text="{x:Bind Browser.DateColumnHeader, Mode=OneWay, FallbackValue=''}" /><FontIcon HorizontalAlignment="Right" FontSize="10" Glyph="{x:Bind Browser.DateSortGlyph, Mode=OneWay, FallbackValue=''}" /></Grid>
+        </Button>
+        <Button Grid.Column="2" Click="Header_Type" Style="{StaticResource NexusColumnHeaderButtonStyle}">
+          <Grid><TextBlock Text="Type" /><FontIcon HorizontalAlignment="Right" FontSize="10" Glyph="{x:Bind Browser.TypeSortGlyph, Mode=OneWay, FallbackValue=''}" /></Grid>
+        </Button>
+        <Button Grid.Column="3" Click="Header_Size" Style="{StaticResource NexusColumnHeaderButtonStyle}">
+          <Grid><TextBlock HorizontalAlignment="Right" Margin="0,0,14,0" Text="Size" /><FontIcon HorizontalAlignment="Right" FontSize="10" Glyph="{x:Bind Browser.SizeSortGlyph, Mode=OneWay, FallbackValue=''}" /></Grid>
+        </Button>
+      </Grid>
+
+      <Grid x:Name="ItemsHost" Grid.Row="3">
+        <GridView
+          x:Name="GridItems"
+          Padding="14,0,14,14"
+          ContextFlyout="{StaticResource BackgroundFlyout}"
+          DoubleTapped="Items_DoubleTapped"
+          IsItemClickEnabled="False"
+          ItemContainerStyle="{StaticResource NexusGridItemStyle}"
+          ItemTemplate="{StaticResource GridItemTemplate}"
+          ItemsSource="{x:Bind Browser.Items, Mode=OneWay}"
+          KeyDown="Items_KeyDown"
+          SelectionChanged="Items_SelectionChanged"
+          SelectionMode="Extended"
+          Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsGridView), Mode=OneWay, FallbackValue=Collapsed}">
+          <GridView.ItemContainerTransitions>
+            <TransitionCollection />
+          </GridView.ItemContainerTransitions>
+        </GridView>
+
+        <ListView
+          x:Name="ListItems"
+          Padding="12,0,12,12"
+          ContextFlyout="{StaticResource BackgroundFlyout}"
+          DoubleTapped="Items_DoubleTapped"
+          ItemContainerStyle="{StaticResource NexusRowItemStyle}"
+          ItemTemplate="{StaticResource ListItemTemplate}"
+          ItemsSource="{x:Bind Browser.Items, Mode=OneWay}"
+          KeyDown="Items_KeyDown"
+          SelectionChanged="Items_SelectionChanged"
+          SelectionMode="Extended"
+          Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsListView), Mode=OneWay, FallbackValue=Collapsed}">
+          <ListView.ItemContainerTransitions>
+            <TransitionCollection />
+          </ListView.ItemContainerTransitions>
+        </ListView>
+
+        <ListView
+          x:Name="DetailsItems"
+          Padding="12,0,12,12"
+          ContextFlyout="{StaticResource BackgroundFlyout}"
+          DoubleTapped="Items_DoubleTapped"
+          ItemContainerStyle="{StaticResource NexusRowItemStyle}"
+          ItemTemplate="{StaticResource DetailsItemTemplate}"
+          ItemsSource="{x:Bind Browser.Items, Mode=OneWay}"
+          KeyDown="Items_KeyDown"
+          SelectionChanged="Items_SelectionChanged"
+          SelectionMode="Extended"
+          Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsDetailsView), Mode=OneWay, FallbackValue=Collapsed}">
+          <ListView.ItemContainerTransitions>
+            <TransitionCollection />
+          </ListView.ItemContainerTransitions>
+        </ListView>
+
+        <!-- Empty / error states -->
+        <StackPanel
+          HorizontalAlignment="Center"
+          VerticalAlignment="Center"
+          IsHitTestVisible="False"
+          Spacing="8"
+          Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsEmpty), Mode=OneWay, FallbackValue=Collapsed}">
+          <FontIcon FontSize="36" Foreground="{ThemeResource NexusTextTertiaryBrush}" Glyph="&#xE8B7;" />
+          <TextBlock HorizontalAlignment="Center" Style="{StaticResource NexusSubtitleTextStyle}" Text="{x:Bind Browser.EmptyTitle, Mode=OneWay, FallbackValue=''}" />
+          <TextBlock MaxWidth="360" HorizontalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind Browser.EmptyMessage, Mode=OneWay, FallbackValue=''}" TextAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <InfoBar
+          Margin="20"
+          VerticalAlignment="Top"
+          IsClosable="False"
+          IsOpen="{x:Bind helpers:XamlHelpers.HasText(Browser.ErrorMessage), Mode=OneWay, FallbackValue=False}"
+          Message="{x:Bind Browser.ErrorMessage, Mode=OneWay, FallbackValue=''}"
+          Severity="Error"
+          Title="Could not open location" />
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

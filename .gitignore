@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+artifacts/
+*.user
+*.suo
+.vs/
+.vscode/
+*.binlog
+# Packaging
+AppPackages/
+BundleArtifacts/
+*.msix
+*.appx
+# Local tooling
+.dotnet/
+TestResults/

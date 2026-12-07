@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+  x:Class="NexusExplorer.Views.HomeView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:helpers="using:NexusExplorer.Helpers"
+  xmlns:vm="using:NexusExplorer.ViewModels">
+
+  <UserControl.Resources>
+    <DataTemplate x:Key="LibraryCardTemplate" x:DataType="vm:FileItemViewModel">
+      <Button Click="Card_Click" Style="{StaticResource NexusCardButtonStyle}" Tag="{x:Bind}" ToolTipService.ToolTip="{x:Bind FullPath}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Border Width="38" Height="38" Background="{x:Bind TintBrush}" CornerRadius="10">
+            <FontIcon FontSize="17" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+            <TextBlock Style="{StaticResource NexusBodyStrongTextStyle}" Text="{x:Bind Name}" />
+            <TextBlock FontSize="11" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind SubtitleText}" />
+          </StackPanel>
+        </Grid>
+      </Button>
+    </DataTemplate>
+
+    <DataTemplate x:Key="DriveCardTemplate" x:DataType="vm:FileItemViewModel">
+      <Button Click="Card_Click" Style="{StaticResource NexusCardButtonStyle}" Tag="{x:Bind}">
+        <Grid ColumnSpacing="14">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Border Width="42" Height="42" Background="{x:Bind TintBrush}" CornerRadius="10">
+            <FontIcon FontSize="19" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+            <TextBlock Style="{StaticResource NexusBodyStrongTextStyle}" Text="{x:Bind Name}" />
+            <ProgressBar Maximum="100" Value="{x:Bind UsagePercent}" Visibility="{x:Bind UsageVisibility}" />
+            <TextBlock FontSize="11" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind UsageText}" />
+          </StackPanel>
+        </Grid>
+      </Button>
+    </DataTemplate>
+
+    <DataTemplate x:Key="RecentRowTemplate" x:DataType="vm:FileItemViewModel">
+      <Button Padding="12,9" Click="Card_Click" Style="{StaticResource NexusCardButtonStyle}" Tag="{x:Bind}" ToolTipService.ToolTip="{x:Bind FullPath}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <FontIcon FontSize="15" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
+          <TextBlock Grid.Column="1" Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Name}" />
+          <TextBlock Grid.Column="2" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind SubtitleText}" />
+        </Grid>
+      </Button>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <ScrollViewer HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+    <StackPanel MaxWidth="1180" Padding="32,28,32,32" HorizontalAlignment="Stretch" Spacing="30">
+      <StackPanel Spacing="4">
+        <TextBlock Style="{StaticResource NexusDisplayTextStyle}" Text="{x:Bind ViewModel.Greeting, Mode=OneWay}" />
+        <TextBlock Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind ViewModel.TodayText}" />
+      </StackPanel>
+
+      <StackPanel Spacing="12">
+        <TextBlock Style="{StaticResource NexusSectionHeaderTextStyle}" Text="LIBRARIES" />
+        <ItemsRepeater ItemTemplate="{StaticResource LibraryCardTemplate}" ItemsSource="{x:Bind ViewModel.Libraries}">
+          <ItemsRepeater.Layout>
+            <UniformGridLayout ItemsStretch="Fill" MinColumnSpacing="12" MinItemHeight="68" MinItemWidth="220" MinRowSpacing="12" />
+          </ItemsRepeater.Layout>
+        </ItemsRepeater>
+      </StackPanel>
+
+      <StackPanel Spacing="12">
+        <TextBlock Style="{StaticResource NexusSectionHeaderTextStyle}" Text="DRIVES" />
+        <ItemsRepeater ItemTemplate="{StaticResource DriveCardTemplate}" ItemsSource="{x:Bind ViewModel.Drives}">
+          <ItemsRepeater.Layout>
+            <UniformGridLayout ItemsStretch="Fill" MinColumnSpacing="12" MinItemHeight="84" MinItemWidth="280" MinRowSpacing="12" />
+          </ItemsRepeater.Layout>
+        </ItemsRepeater>
+      </StackPanel>
+
+      <Grid ColumnSpacing="24">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Spacing="12">
+          <TextBlock Style="{StaticResource NexusSectionHeaderTextStyle}" Text="FAVORITES" />
+          <ItemsRepeater ItemTemplate="{StaticResource RecentRowTemplate}" ItemsSource="{x:Bind ViewModel.Favorites}">
+            <ItemsRepeater.Layout>
+              <StackLayout Spacing="8" />
+            </ItemsRepeater.Layout>
+          </ItemsRepeater>
+          <TextBlock
+            Style="{StaticResource NexusTertiaryTextStyle}"
+            Text="Right-click a library or drive and choose “Add to Favorites”."
+            TextWrapping="Wrap"
+            Visibility="{x:Bind helpers:XamlHelpers.Hide(ViewModel.HasFavorites), Mode=OneWay}" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Spacing="12">
+          <TextBlock Style="{StaticResource NexusSectionHeaderTextStyle}" Text="RECENT LOCATIONS" />
+          <ItemsRepeater ItemTemplate="{StaticResource RecentRowTemplate}" ItemsSource="{x:Bind ViewModel.Recent}">
+            <ItemsRepeater.Layout>
+              <StackLayout Spacing="8" />
+            </ItemsRepeater.Layout>
+          </ItemsRepeater>
+          <TextBlock
+            Style="{StaticResource NexusTertiaryTextStyle}"
+            Text="Libraries and drives you open appear here."
+            TextWrapping="Wrap"
+            Visibility="{x:Bind helpers:XamlHelpers.Hide(ViewModel.HasRecent), Mode=OneWay}" />
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NEXUS color tokens. Three layers (Layer < Content < Raised), three text levels and an accent family.
+  NexusAccent* brushes are recolored at runtime by ThemeService when the user picks an accent.
+-->
+<ResourceDictionary
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Default">
+      <Color x:Key="NexusLayerColor">#FF111318</Color>
+      <SolidColorBrush x:Key="NexusLayerBrush" Color="#FF111318" />
+      <SolidColorBrush x:Key="NexusContentBrush" Color="#FF16191F" />
+      <SolidColorBrush x:Key="NexusRaisedBrush" Color="#FF1C2028" />
+      <SolidColorBrush x:Key="NexusControlBrush" Color="#FF1F242C" />
+      <SolidColorBrush x:Key="NexusControlHoverBrush" Color="#FF272D37" />
+      <SolidColorBrush x:Key="NexusControlPressedBrush" Color="#FF2D3440" />
+      <SolidColorBrush x:Key="NexusBorderBrush" Color="#FF252A33" />
+      <SolidColorBrush x:Key="NexusBorderStrongBrush" Color="#FF333A46" />
+      <SolidColorBrush x:Key="NexusDividerBrush" Color="#FF1E222A" />
+      <SolidColorBrush x:Key="NexusTextPrimaryBrush" Color="#FFE8EAF0" />
+      <SolidColorBrush x:Key="NexusTextSecondaryBrush" Color="#FFA2A9B6" />
+      <SolidColorBrush x:Key="NexusTextTertiaryBrush" Color="#FF6B7383" />
+      <SolidColorBrush x:Key="NexusAccentBrush" Color="#FF8A93F5" />
+      <SolidColorBrush x:Key="NexusAccentSubtleBrush" Color="#336D78F2" />
+      <SolidColorBrush x:Key="NexusAccentStrongBrush" Color="#FF6D78F2" />
+      <SolidColorBrush x:Key="NexusOnAccentBrush" Color="#FFFFFFFF" />
+      <SolidColorBrush x:Key="NexusSampleBrush" Color="#FFE3A945" />
+      <SolidColorBrush x:Key="NexusSampleSubtleBrush" Color="#1FE3A945" />
+      <SolidColorBrush x:Key="NexusLiveBrush" Color="#FF4CC38A" />
+      <SolidColorBrush x:Key="NexusLiveSubtleBrush" Color="#1F4CC38A" />
+      <SolidColorBrush x:Key="NexusHoverBrush" Color="#0FFFFFFF" />
+      <SolidColorBrush x:Key="NexusSelectedBrush" Color="#1AFFFFFF" />
+      <!-- WinUI control overrides -->
+      <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FF111318" />
+      <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="Transparent" />
+      <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
+      <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FFA2A9B6" />
+      <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#FFE8EAF0" />
+      <SolidColorBrush x:Key="TabViewItemIconForeground" Color="#FFA2A9B6" />
+      <SolidColorBrush x:Key="TabViewItemIconForegroundSelected" Color="#FF8A93F5" />
+      <SolidColorBrush x:Key="ListViewHeaderItemDividerStroke" Color="Transparent" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#FF1C2028" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#FF333A46" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Light">
+      <Color x:Key="NexusLayerColor">#FFF3F4F7</Color>
+      <SolidColorBrush x:Key="NexusLayerBrush" Color="#FFF3F4F7" />
+      <SolidColorBrush x:Key="NexusContentBrush" Color="#FFFFFFFF" />
+      <SolidColorBrush x:Key="NexusRaisedBrush" Color="#FFF8F9FB" />
+      <SolidColorBrush x:Key="NexusControlBrush" Color="#FFFFFFFF" />
+      <SolidColorBrush x:Key="NexusControlHoverBrush" Color="#FFF0F2F5" />
+      <SolidColorBrush x:Key="NexusControlPressedBrush" Color="#FFE7EAEF" />
+      <SolidColorBrush x:Key="NexusBorderBrush" Color="#FFE2E5EB" />
+      <SolidColorBrush x:Key="NexusBorderStrongBrush" Color="#FFD1D6DE" />
+      <SolidColorBrush x:Key="NexusDividerBrush" Color="#FFECEEF2" />
+      <SolidColorBrush x:Key="NexusTextPrimaryBrush" Color="#FF15181E" />
+      <SolidColorBrush x:Key="NexusTextSecondaryBrush" Color="#FF525A69" />
+      <SolidColorBrush x:Key="NexusTextTertiaryBrush" Color="#FF8A91A0" />
+      <SolidColorBrush x:Key="NexusAccentBrush" Color="#FF5A63DA" />
+      <SolidColorBrush x:Key="NexusAccentSubtleBrush" Color="#1F6D78F2" />
+      <SolidColorBrush x:Key="NexusAccentStrongBrush" Color="#FF636EE8" />
+      <SolidColorBrush x:Key="NexusOnAccentBrush" Color="#FFFFFFFF" />
+      <SolidColorBrush x:Key="NexusSampleBrush" Color="#FFB7791F" />
+      <SolidColorBrush x:Key="NexusSampleSubtleBrush" Color="#1FD9902B" />
+      <SolidColorBrush x:Key="NexusLiveBrush" Color="#FF22935C" />
+      <SolidColorBrush x:Key="NexusLiveSubtleBrush" Color="#1F2FA66A" />
+      <SolidColorBrush x:Key="NexusHoverBrush" Color="#0A000000" />
+      <SolidColorBrush x:Key="NexusSelectedBrush" Color="#12000000" />
+      <!-- WinUI control overrides -->
+      <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FFF3F4F7" />
+      <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="Transparent" />
+      <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
+      <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FF525A69" />
+      <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#FF15181E" />
+      <SolidColorBrush x:Key="TabViewItemIconForeground" Color="#FF525A69" />
+      <SolidColorBrush x:Key="TabViewItemIconForegroundSelected" Color="#FF5A63DA" />
+      <SolidColorBrush x:Key="ListViewHeaderItemDividerStroke" Color="Transparent" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#FFF8F9FB" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#FFD1D6DE" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="HighContrast">
+      <Color x:Key="NexusLayerColor">#FF111318</Color>
+      <SolidColorBrush x:Key="NexusLayerBrush" Color="#FF111318" />
+      <SolidColorBrush x:Key="NexusContentBrush" Color="#FF16191F" />
+      <SolidColorBrush x:Key="NexusRaisedBrush" Color="#FF1C2028" />
+      <SolidColorBrush x:Key="NexusControlBrush" Color="#FF1F242C" />
+      <SolidColorBrush x:Key="NexusControlHoverBrush" Color="#FF272D37" />
+      <SolidColorBrush x:Key="NexusControlPressedBrush" Color="#FF2D3440" />
+      <SolidColorBrush x:Key="NexusBorderBrush" Color="#FF252A33" />
+      <SolidColorBrush x:Key="NexusBorderStrongBrush" Color="#FF333A46" />
+      <SolidColorBrush x:Key="NexusDividerBrush" Color="#FF1E222A" />
+      <SolidColorBrush x:Key="NexusTextPrimaryBrush" Color="#FFE8EAF0" />
+      <SolidColorBrush x:Key="NexusTextSecondaryBrush" Color="#FFA2A9B6" />
+      <SolidColorBrush x:Key="NexusTextTertiaryBrush" Color="#FF6B7383" />
+      <SolidColorBrush x:Key="NexusAccentBrush" Color="#FF8A93F5" />
+      <SolidColorBrush x:Key="NexusAccentSubtleBrush" Color="#336D78F2" />
+      <SolidColorBrush x:Key="NexusAccentStrongBrush" Color="#FF6D78F2" />
+      <SolidColorBrush x:Key="NexusOnAccentBrush" Color="#FFFFFFFF" />
+      <SolidColorBrush x:Key="NexusSampleBrush" Color="#FFE3A945" />
+      <SolidColorBrush x:Key="NexusSampleSubtleBrush" Color="#1FE3A945" />
+      <SolidColorBrush x:Key="NexusLiveBrush" Color="#FF4CC38A" />
+      <SolidColorBrush x:Key="NexusLiveSubtleBrush" Color="#1F4CC38A" />
+      <SolidColorBrush x:Key="NexusHoverBrush" Color="#0FFFFFFF" />
+      <SolidColorBrush x:Key="NexusSelectedBrush" Color="#1AFFFFFF" />
+      <!-- WinUI control overrides -->
+      <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FF111318" />
+      <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="Transparent" />
+      <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
+      <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FFA2A9B6" />
+      <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#FFE8EAF0" />
+      <SolidColorBrush x:Key="TabViewItemIconForeground" Color="#FFA2A9B6" />
+      <SolidColorBrush x:Key="TabViewItemIconForegroundSelected" Color="#FF8A93F5" />
+      <SolidColorBrush x:Key="ListViewHeaderItemDividerStroke" Color="Transparent" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#FF1C2028" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#FF333A46" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>
