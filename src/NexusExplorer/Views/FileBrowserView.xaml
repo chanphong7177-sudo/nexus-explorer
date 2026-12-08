@@ -561,36 +561,35 @@
             Severity="Warning" />
         </StackPanel>
 
-        <!-- Options -->
-        <Grid Grid.Row="1" Padding="20,0" ColumnSpacing="12">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-          </Grid.ColumnDefinitions>
-          <ComboBox
-            MinWidth="140"
-            Header="Not used for"
-            ItemsSource="{x:Bind vm:CleanupViewModel.AgeChoices}"
-            SelectedIndex="{x:Bind Browser.Cleanup.AgeIndex, Mode=TwoWay, FallbackValue=2}"
-            ToolTipService.ToolTip="Files whose last-used date is older than this are suggested" />
-          <ComboBox
-            Grid.Column="1"
-            MinWidth="140"
-            Header="Large file from"
-            ItemsSource="{x:Bind vm:CleanupViewModel.SizeChoices}"
-            SelectedIndex="{x:Bind Browser.Cleanup.SizeIndex, Mode=TwoWay, FallbackValue=1}"
-            ToolTipService.ToolTip="Unused files at least this big are listed under “Large and old”" />
-          <CheckBox
-            Grid.Column="2"
-            VerticalAlignment="Bottom"
-            Content="Count opened date"
-            IsChecked="{x:Bind Browser.Cleanup.UseLastAccess, Mode=TwoWay, FallbackValue=False}"
-            IsEnabled="{x:Bind Browser.Cleanup.CanUseLastAccess, Mode=OneWay, FallbackValue=False}"
-            ToolTipService.ToolTip="Treat a file as used when it was last opened, not only when it was changed. Greyed out when Windows doesn’t record opened dates." />
-          <StackPanel Grid.Column="4" VerticalAlignment="Bottom" Orientation="Horizontal" Spacing="6">
+        <!-- Options (left) and actions (right). Two lines so nothing is cut off in a narrow pane. -->
+        <StackPanel Grid.Row="1" Padding="20,0" Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <ComboBox
+              MinWidth="130"
+              Header="Not used for"
+              ItemsSource="{x:Bind vm:CleanupViewModel.AgeChoices}"
+              SelectedIndex="{x:Bind Browser.Cleanup.AgeIndex, Mode=TwoWay, FallbackValue=2}"
+              ToolTipService.ToolTip="Files whose last-used date is older than this are suggested" />
+            <ComboBox
+              MinWidth="130"
+              Header="Large file from"
+              ItemsSource="{x:Bind vm:CleanupViewModel.SizeChoices}"
+              SelectedIndex="{x:Bind Browser.Cleanup.SizeIndex, Mode=TwoWay, FallbackValue=1}"
+              ToolTipService.ToolTip="Unused files at least this big are listed under “Large and old”" />
+            <CheckBox
+              VerticalAlignment="Bottom"
+              Content="Count opened date"
+              IsChecked="{x:Bind Browser.Cleanup.UseLastAccess, Mode=TwoWay, FallbackValue=False}"
+              IsEnabled="{x:Bind Browser.Cleanup.CanUseLastAccess, Mode=OneWay, FallbackValue=False}"
+              ToolTipService.ToolTip="Treat a file as used when it was last opened, not only when it was changed. Greyed out when Windows doesn’t record opened dates." />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Click="CleanupRescan_Click" ToolTipService.ToolTip="Scan this folder again">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                <TextBlock Text="Scan again" />
+              </StackPanel>
+            </Button>
             <Button Click="CleanupTemp_Click" ToolTipService.ToolTip="Look for leftovers in your temp folder (%TEMP%)">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon FontSize="14" Glyph="&#xEA99;" />
@@ -600,14 +599,11 @@
             <Button Click="CleanupDuplicates_Click" ToolTipService.ToolTip="Find files with identical content in this folder">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon FontSize="14" Glyph="&#xE8C8;" />
-                <TextBlock Text="Duplicates" />
+                <TextBlock Text="Find duplicates" />
               </StackPanel>
             </Button>
-            <Button Click="CleanupRescan_Click" ToolTipService.ToolTip="Scan again">
-              <FontIcon FontSize="14" Glyph="&#xE72C;" />
-            </Button>
           </StackPanel>
-        </Grid>
+        </StackPanel>
 
         <!-- Kind filter tiles -->
         <ItemsControl Grid.Row="2" Padding="20,0" ItemsSource="{x:Bind Browser.Cleanup.Kinds, Mode=OneWay}">
@@ -632,10 +628,11 @@
                     <ColumnDefinition Width="*" />
                   </Grid.ColumnDefinitions>
                   <FontIcon VerticalAlignment="Top" FontSize="14" Glyph="{x:Bind Glyph}" />
+                  <!-- No text styles here: they set fixed colors that become unreadable on the checked (accent) tile. -->
                   <StackPanel Grid.Column="1">
-                    <TextBlock Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Style="{StaticResource NexusBodyStrongTextStyle}" Text="{x:Bind CountText, Mode=OneWay}" />
-                    <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind SizeText, Mode=OneWay}" />
+                    <TextBlock FontSize="12" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock FontSize="14" FontWeight="SemiBold" Text="{x:Bind CountText, Mode=OneWay}" />
+                    <TextBlock FontSize="12" Opacity="0.8" Text="{x:Bind SizeText, Mode=OneWay}" />
                   </StackPanel>
                 </Grid>
               </ToggleButton>

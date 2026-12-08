@@ -490,7 +490,8 @@ public sealed partial class CleanupViewModel : ObservableObject
             {
                 _notifications.Show(
                     $"Moved {Format.Count(gone.Count, "item")} to the Recycle Bin",
-                    $"{Format.Bytes(freed)} freed once the Recycle Bin is emptied. Restore them from the Recycle Bin if you need them back."
+                    (freed > 0 ? $"{Format.Bytes(freed)} freed once the Recycle Bin is emptied. " : string.Empty)
+                        + "Restore them from the Recycle Bin if you need them back."
                         + (changed.Count > 0 ? $" {Format.Count(changed.Count, "item")} changed since the scan and were left alone." : string.Empty),
                     NotificationSeverity.Success);
             }

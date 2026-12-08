@@ -244,7 +244,9 @@ public sealed class CleanupScanner : ICleanupScanner
 
         // A folder with DLLs is an installed app or game (on any drive, not only Program Files). Its old
         // files are still in use by the app even when Windows never records it, so it is left out.
-        if (entries.Any(e => e is FileInfo f && f.Extension.Equals(".dll", StringComparison.OrdinalIgnoreCase)))
+        // Not in a temp folder: there, DLLs are leftovers of installers, and Windows refuses to move
+        // any that a running program still has loaded.
+        if (!state.RootIsTemp && entries.Any(e => e is FileInfo f && f.Extension.Equals(".dll", StringComparison.OrdinalIgnoreCase)))
         {
             if (!isRoot)
             {
