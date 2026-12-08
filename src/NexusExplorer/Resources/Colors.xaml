@@ -31,6 +31,13 @@
       <SolidColorBrush x:Key="NexusLiveSubtleBrush" Color="#1F4CC38A" />
       <SolidColorBrush x:Key="NexusHoverBrush" Color="#0FFFFFFF" />
       <SolidColorBrush x:Key="NexusSelectedBrush" Color="#1AFFFFFF" />
+      <!-- 0.9.0: overlays (Command Center, Transfer Center), danger and progress states -->
+      <SolidColorBrush x:Key="NexusScrimBrush" Color="#7A05070B" />
+      <SolidColorBrush x:Key="NexusSheetBrush" Color="#FF1C2028" />
+      <SolidColorBrush x:Key="NexusDangerBrush" Color="#FFF07178" />
+      <SolidColorBrush x:Key="NexusDangerSubtleBrush" Color="#1FF07178" />
+      <SolidColorBrush x:Key="NexusKeyCapBrush" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="NexusSkeletonBrush" Color="#12FFFFFF" />
       <!-- WinUI control overrides -->
       <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FF111318" />
       <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="Transparent" />
@@ -67,6 +74,13 @@
       <SolidColorBrush x:Key="NexusLiveSubtleBrush" Color="#1F2FA66A" />
       <SolidColorBrush x:Key="NexusHoverBrush" Color="#0A000000" />
       <SolidColorBrush x:Key="NexusSelectedBrush" Color="#12000000" />
+      <!-- 0.9.0: overlays (Command Center, Transfer Center), danger and progress states -->
+      <SolidColorBrush x:Key="NexusScrimBrush" Color="#4D0B0E14" />
+      <SolidColorBrush x:Key="NexusSheetBrush" Color="#FFF8F9FB" />
+      <SolidColorBrush x:Key="NexusDangerBrush" Color="#FFC8323C" />
+      <SolidColorBrush x:Key="NexusDangerSubtleBrush" Color="#1AC8323C" />
+      <SolidColorBrush x:Key="NexusKeyCapBrush" Color="#0F000000" />
+      <SolidColorBrush x:Key="NexusSkeletonBrush" Color="#0D000000" />
       <!-- WinUI control overrides -->
       <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FFF3F4F7" />
       <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="Transparent" />
@@ -103,6 +117,13 @@
       <SolidColorBrush x:Key="NexusLiveSubtleBrush" Color="#1F4CC38A" />
       <SolidColorBrush x:Key="NexusHoverBrush" Color="#0FFFFFFF" />
       <SolidColorBrush x:Key="NexusSelectedBrush" Color="#1AFFFFFF" />
+      <!-- 0.9.0: overlays (Command Center, Transfer Center), danger and progress states -->
+      <SolidColorBrush x:Key="NexusScrimBrush" Color="#7A05070B" />
+      <SolidColorBrush x:Key="NexusSheetBrush" Color="#FF1C2028" />
+      <SolidColorBrush x:Key="NexusDangerBrush" Color="#FFF07178" />
+      <SolidColorBrush x:Key="NexusDangerSubtleBrush" Color="#1FF07178" />
+      <SolidColorBrush x:Key="NexusKeyCapBrush" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="NexusSkeletonBrush" Color="#12FFFFFF" />
       <!-- WinUI control overrides -->
       <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FF111318" />
       <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="Transparent" />

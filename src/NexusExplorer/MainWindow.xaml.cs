@@ -33,12 +33,36 @@ public sealed partial class MainWindow : Window
         ConfigureTitleBar();
         ConfigureWindow();
         theme.Initialize(this, RootGrid);
-        shortcuts.Attach(RootGrid, ViewModel.BuildShortcutCommands());
+        shortcuts.Attach(RootGrid, ViewModel.Commands);
 
         AnimationHelper.AttachSlideFade(Sidebar, -16);
         AnimationHelper.AttachSlideFade(Inspector, 16);
 
-        ViewModel.FocusSearchRequested += (_, _) => SearchBox.Focus(FocusState.Keyboard);
+        // Command Center: one registry for the sheet and the shortcuts; window shortcuts pause while it is open.
+        Palette.Initialize(new CommandPaletteViewModel(ViewModel.Commands, shortcuts));
+        Palette.CommandInvoked += async (_, id) => await ViewModel.Commands.ExecuteAsync(id);
+        Palette.Closed += (_, _) => shortcuts.IsSuspended = false;
+        ViewModel.CommandPaletteRequested += (_, _) =>
+        {
+            if (Palette.IsOpen)
+            {
+                Palette.Close();
+                return;
+            }
+
+            shortcuts.IsSuspended = true;
+            Palette.Open();
+        };
+        ViewModel.SettingsRequested += (_, _) => SettingsButton.Flyout?.ShowAt(SettingsButton);
+
+        ViewModel.FocusSearchRequested += (_, _) =>
+        {
+            SearchBox.Focus(FocusState.Keyboard);
+            if (FindDescendant<TextBox>(SearchBox) is { } box)
+            {
+                box.SelectAll();
+            }
+        };
         ViewModel.ShortcutsRequested += async (_, _) => await ShowShortcutsAsync();
         ViewModel.ActivePaneChanged += (_, _) =>
         {
@@ -325,6 +349,26 @@ public sealed partial class MainWindow : Window
     private bool VisualTreeHelperOpenPopups() =>
         Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(RootGrid.XamlRoot)
             .Any(p => p.Child is ContentDialog);
+
+    private static T? FindDescendant<T>(DependencyObject parent) where T : DependencyObject
+    {
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent);
+        for (var i = 0; i < count; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T match)
+            {
+                return match;
+            }
+
+            if (FindDescendant<T>(child) is { } nested)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);

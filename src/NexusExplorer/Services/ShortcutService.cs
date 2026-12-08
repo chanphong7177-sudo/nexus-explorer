@@ -43,6 +43,18 @@ public interface IShortcutService
 
     /// <summary>Creates keyboard accelerators on <paramref name="root"/> for every definition that has a command.</summary>
     void Attach(UIElement root, IReadOnlyDictionary<string, ICommand> commands);
+
+    /// <summary>Creates keyboard accelerators on <paramref name="root"/> that run registry commands by id.</summary>
+    void Attach(UIElement root, ICommandRegistry registry);
+
+    /// <summary>The first gesture of a command ("Ctrl+Shift+N"), or an empty string.</summary>
+    string GetGestureText(string commandId);
+
+    /// <summary>
+    /// True while a modal surface (Command Center, dialogs) owns the keyboard: window shortcuts are
+    /// ignored except the Command Center toggle.
+    /// </summary>
+    bool IsSuspended { get; set; }
 }
 
 /// <summary>
@@ -70,7 +82,8 @@ public sealed class ShortcutService : IShortcutService
         new("nav.refresh", "Navigation", "Refresh", [new(VirtualKey.F5), new(VirtualKey.R, Ctrl)]),
         new("nav.home", "Navigation", "Go to Home", [new(VirtualKey.Home, Alt)]),
 
-        new("search.focus", "Search", "Filter current folder", [new(VirtualKey.F, Ctrl), new(VirtualKey.E, Ctrl)]),
+        new("search.focus", "Search", "Search or filter the current folder", [new(VirtualKey.K, Ctrl), new(VirtualKey.F, Ctrl), new(VirtualKey.E, Ctrl)]),
+        new("palette.open", "Commands", "Command Center", [new(VirtualKey.P, Ctrl | Shift)]),
 
         new("view.grid", "View", "Grid view", [new(VirtualKey.Number1, Ctrl | Shift)]),
         new("view.list", "View", "List view", [new(VirtualKey.Number2, Ctrl | Shift)]),
@@ -85,6 +98,37 @@ public sealed class ShortcutService : IShortcutService
 
         new("help.shortcuts", "Help", "Keyboard shortcuts", [new(VirtualKey.F1), new((VirtualKey)191, Ctrl)]),
     ];
+
+    public string GetGestureText(string commandId) =>
+        Definitions.FirstOrDefault(d => string.Equals(d.Id, commandId, StringComparison.OrdinalIgnoreCase)) is { Gestures: [var first, ..] }
+            ? first.ToString()
+            : string.Empty;
+
+    public bool IsSuspended { get; set; }
+
+    public void Attach(UIElement root, ICommandRegistry registry)
+    {
+        root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        foreach (var definition in Definitions)
+        {
+            var id = definition.Id;
+            foreach (var gesture in definition.Gestures)
+            {
+                var accelerator = new KeyboardAccelerator { Key = gesture.Key, Modifiers = gesture.Modifiers };
+                accelerator.Invoked += (sender, args) =>
+                {
+                    if (IsSuspended && id != "palette.open")
+                    {
+                        return;
+                    }
+
+                    args.Handled = true;
+                    var pending = registry.ExecuteAsync(id, recordUse: false);
+                };
+                root.KeyboardAccelerators.Add(accelerator);
+            }
+        }
+    }
 
     public void Attach(UIElement root, IReadOnlyDictionary<string, ICommand> commands)
     {

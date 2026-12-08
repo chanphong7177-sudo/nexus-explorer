@@ -11,3 +11,4 @@ global using NexusExplorer.ViewModels;
 global using NexusExplorer.Services.Preview;
 global using NexusExplorer.Services.Search;
 global using NexusExplorer.Services.Updates;
+global using NexusExplorer.Services.Commands;

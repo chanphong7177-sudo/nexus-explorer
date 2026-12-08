@@ -91,6 +91,21 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     /// <summary>Raised when the user asks to open a location in a new tab.</summary>
     public event EventHandler<Location>? OpenInNewTabRequested;
 
+    /// <summary>
+    /// Raised when the selection should be deleted (true = permanently). The view owns the guarded flow:
+    /// one delete at a time, and a confirmation with Cancel focused before a permanent delete.
+    /// </summary>
+    public event EventHandler<bool>? DeleteRequested;
+
+    /// <summary>Raised when the batch rename dialog should open for the selection.</summary>
+    public event EventHandler? BatchRenameRequested;
+
+    /// <summary>Raised when every item in the list should be selected (Ctrl+A, Command Center).</summary>
+    public event EventHandler? SelectAllRequested;
+
+    /// <summary>Raised when the visible item list should take keyboard focus.</summary>
+    public event EventHandler? FocusItemsRequested;
+
     public ObservableCollection<FileItemViewModel> Items { get; } = [];
     public ObservableCollection<Location> Breadcrumb { get; } = [];
     public IReadOnlyList<FileItemViewModel> SelectedItems => _selection;
@@ -928,6 +943,72 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         {
             RenameRequested?.Invoke(this, item);
         }
+    }
+
+    /// <summary>Asks the view to delete the selection through its guarded flow (Recycle Bin unless <paramref name="permanent"/>).</summary>
+    public void RequestDelete(bool permanent)
+    {
+        if (SelectedPaths.Count > 0)
+        {
+            DeleteRequested?.Invoke(this, permanent);
+        }
+    }
+
+    public void RequestBatchRename()
+    {
+        if (SelectedPathsInViewOrder.Count > 0)
+        {
+            BatchRenameRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public void RequestSelectAll()
+    {
+        if (IsItemsPage && Items.Count > 0)
+        {
+            SelectAllRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public void RequestFocusItems() => FocusItemsRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Number of selected real files and folders (what copy, cut, rename and delete act on).</summary>
+    public int OperableSelectionCount => _selection.Count(IsOperable);
+
+    /// <summary>Opens the selection: the first folder navigates here; files open with their apps (at most 20 at once).</summary>
+    public void OpenSelection()
+    {
+        if (_selection.FirstOrDefault(i => i.Model.Target is not null) is { } container)
+        {
+            Open(container);
+            return;
+        }
+
+        foreach (var file in _selection.Where(i => i.Model.Kind == FileItemKind.File && !i.IsSample).Take(20))
+        {
+            Open(file);
+        }
+    }
+
+    /// <summary>Copies the full paths of the selection (one per line) to the clipboard as text.</summary>
+    public bool CopySelectedPathsToClipboard()
+    {
+        var paths = _selection.Where(i => !i.IsSample && !string.IsNullOrEmpty(i.Model.FullPath)).Select(i => i.Model.FullPath).ToList();
+        if (paths.Count == 0 && CurrentLocation.IsPhysical && CurrentLocation.Path is { } here)
+        {
+            paths.Add(here);
+        }
+
+        if (paths.Count == 0)
+        {
+            return false;
+        }
+
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText(string.Join(Environment.NewLine, paths));
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+        _notifications.Show(paths.Count == 1 ? "Path copied" : $"{paths.Count:N0} paths copied", paths.Count == 1 ? paths[0] : "One path per line.", NotificationSeverity.Success);
+        return true;
     }
 
     /// <summary>Reports the outcome and reloads right away (not waiting for the watcher), selecting new items.</summary>

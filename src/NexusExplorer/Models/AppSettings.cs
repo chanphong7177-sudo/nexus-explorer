@@ -47,6 +47,10 @@ public sealed class AppSettings
     /// <summary>When GitHub was last asked for a new version (UTC).</summary>
     public DateTimeOffset? LastUpdateCheck { get; set; }
 
+    // Command Center
+    /// <summary>Ids of recently run commands, newest first (Command Center "Recently used").</summary>
+    public List<string> RecentCommands { get; set; } = [];
+
     // Session
     public bool RestoreTabsOnLaunch { get; set; } = true;
     public List<TabItem> Tabs { get; set; } = [];

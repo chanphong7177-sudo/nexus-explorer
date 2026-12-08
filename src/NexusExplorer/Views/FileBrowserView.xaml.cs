@@ -71,6 +71,10 @@ public sealed partial class FileBrowserView : UserControl
             oldBrowser.PropertyChanged -= view.OnBrowserPropertyChanged;
             oldBrowser.ItemsReloaded -= view.OnItemsReloaded;
             oldBrowser.RenameRequested -= view.OnRenameRequested;
+            oldBrowser.DeleteRequested -= view.OnDeleteRequested;
+            oldBrowser.BatchRenameRequested -= view.OnBatchRenameRequested;
+            oldBrowser.SelectAllRequested -= view.OnSelectAllRequested;
+            oldBrowser.FocusItemsRequested -= view.OnFocusItemsRequested;
         }
 
         if (e.NewValue is FileBrowserViewModel newBrowser)
@@ -79,6 +83,10 @@ public sealed partial class FileBrowserView : UserControl
             newBrowser.PropertyChanged += view.OnBrowserPropertyChanged;
             newBrowser.ItemsReloaded += view.OnItemsReloaded;
             newBrowser.RenameRequested += view.OnRenameRequested;
+            newBrowser.DeleteRequested += view.OnDeleteRequested;
+            newBrowser.BatchRenameRequested += view.OnBatchRenameRequested;
+            newBrowser.SelectAllRequested += view.OnSelectAllRequested;
+            newBrowser.FocusItemsRequested += view.OnFocusItemsRequested;
             view.DispatcherQueue.TryEnqueue(view.RestoreSelection);
             AnimationHelper.PlayEntrance(view.RootGrid);
         }
@@ -440,9 +448,26 @@ public sealed partial class FileBrowserView : UserControl
     private void Menu_Copy(object sender, RoutedEventArgs e) => _ = Browser?.CopySelectionAsync(cut: false);
     private void Menu_Rename(object sender, RoutedEventArgs e) => Browser?.RequestRename(_contextItem);
 
-    private async void Menu_BatchRename(object sender, RoutedEventArgs e)
+    private void Menu_BatchRename(object sender, RoutedEventArgs e) => _ = BatchRenameSelectionAsync();
+
+    // Requests from the Command Center and the shortcut manager reuse the same guarded flows as the menus.
+    private void OnDeleteRequested(object? sender, bool permanent) => _ = DeleteSelectionAsync(permanent);
+
+    private void OnBatchRenameRequested(object? sender, EventArgs e) => _ = BatchRenameSelectionAsync();
+
+    private void OnSelectAllRequested(object? sender, EventArgs e)
     {
-        if (Browser is not { } browser || browser.SelectedPathsInViewOrder is not { Count: > 0 } paths)
+        if (Browser?.IsItemsPage == true)
+        {
+            ActiveList.SelectAll();
+        }
+    }
+
+    private void OnFocusItemsRequested(object? sender, EventArgs e) => FocusItems();
+
+    private async Task BatchRenameSelectionAsync()
+    {
+        if (Browser is not { } browser || XamlRoot is null || browser.SelectedPathsInViewOrder is not { Count: > 0 } paths)
         {
             return;
         }

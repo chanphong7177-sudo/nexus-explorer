@@ -35,13 +35,15 @@ public sealed partial class MainViewModel : ObservableObject
         IShortcutService shortcuts,
         IMetadataStore store,
         IAppLogger log,
-        IUpdateService updates)
+        IUpdateService updates,
+        ICommandRegistry commands)
     {
         _browserFactory = browserFactory;
         Sidebar = sidebar;
         Inspector = inspector;
         Home = home;
         Shortcuts = shortcuts;
+        Commands = commands;
         _navigation = navigation;
         _theme = theme;
         _settings = settings;
@@ -69,6 +71,10 @@ public sealed partial class MainViewModel : ObservableObject
         _showHiddenItems = settings.Current.ShowHiddenItems;
         NotificationTitle = string.Empty;
         NotificationMessage = string.Empty;
+
+        RegisterCommands();
+        Commands.Failed += (_, failure) => _notifications.Show(
+            $"“{failure.Command.Title}” didn’t finish", failure.Error.Message, NotificationSeverity.Error);
     }
 
     public NavigationViewModel Sidebar { get; }
@@ -150,7 +156,13 @@ public sealed partial class MainViewModel : ObservableObject
     private Task CheckForUpdatesAsync() => _updates.CheckAsync(force: true);
 
     /// <summary>Called by the main window as it closes: hands a downloaded update to the installer.</summary>
-    public void OnAppClosing() => _updates.InstallPendingOnExit();
+    public void OnAppClosing()
+    {
+        if (!LaunchOptions.Current.IsSecondaryWindow)
+        {
+            _updates.InstallPendingOnExit();
+        }
+    }
 
     public int ThemeIndex
     {
@@ -182,8 +194,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Restores the last session (or opens Home) and starts background loads.</summary>
     public void Initialize()
     {
+        var launch = LaunchOptions.Current;
         var restored = false;
-        if (_settings.Current.RestoreTabsOnLaunch)
+        if (_settings.Current.RestoreTabsOnLaunch && !launch.IsSecondaryWindow)
         {
             foreach (var saved in _settings.Current.Tabs)
             {
@@ -200,13 +213,18 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
 
-        if (!restored)
+        FileBrowserViewModel? startTab = null;
+        if (launch.StartFolder is { } folder && Directory.Exists(folder))
+        {
+            startTab = AddTab(_navigation.FromPath(folder), null, select: false);
+        }
+        else if (!restored)
         {
             AddTab(_navigation.Home, null, select: false);
         }
 
         var index = Math.Clamp(_settings.Current.SelectedTabIndex, 0, Tabs.Count - 1);
-        SelectedTab = Tabs[index];
+        SelectedTab = startTab ?? Tabs[index];
 
         _ = LoadDrivesAndRelabelTabsAsync();
         _ = InitializeStoreAsync();
@@ -225,39 +243,18 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void SaveSession()
     {
+        if (LaunchOptions.Current.IsSecondaryWindow)
+        {
+            // Extra windows (Ctrl+N) are throwaway: the main window owns the saved tabs.
+            return;
+        }
+
         _settings.Current.Tabs = Tabs.Select(Describe).ToList();
         _settings.Current.SelectedTabIndex = SelectedTab is null ? 0 : Math.Max(0, Tabs.IndexOf(SelectedTab));
         _settings.Current.IsSidebarOpen = IsSidebarOpen;
         _settings.Current.IsInspectorOpen = IsInspectorOpen;
         _settings.Save();
     }
-
-    /// <summary>Command map consumed by <see cref="IShortcutService"/>.</summary>
-    public IReadOnlyDictionary<string, ICommand> BuildShortcutCommands() => new Dictionary<string, ICommand>
-    {
-        ["tab.new"] = NewTabCommand,
-        ["tab.close"] = CloseCurrentTabCommand,
-        ["tab.reopen"] = ReopenClosedTabCommand,
-        ["tab.next"] = NextTabCommand,
-        ["tab.previous"] = PreviousTabCommand,
-        ["nav.back"] = new RelayCommand(() => Execute(ActivePane?.GoBackCommand)),
-        ["nav.forward"] = new RelayCommand(() => Execute(ActivePane?.GoForwardCommand)),
-        ["nav.up"] = new RelayCommand(() => Execute(ActivePane?.GoUpCommand)),
-        ["nav.refresh"] = RefreshAllCommand,
-        ["nav.home"] = new RelayCommand(() => Execute(ActivePane?.GoHomeCommand)),
-        ["search.focus"] = new RelayCommand(() => FocusSearchRequested?.Invoke(this, EventArgs.Empty)),
-        ["view.grid"] = new RelayCommand(() => ActivePane?.ShowGrid()),
-        ["view.list"] = new RelayCommand(() => ActivePane?.ShowList()),
-        ["view.details"] = new RelayCommand(() => ActivePane?.ShowDetails()),
-        ["layout.sidebar"] = ToggleSidebarCommand,
-        ["layout.inspector"] = ToggleInspectorCommand,
-        ["theme.toggle"] = ToggleThemeCommand,
-        ["view.hidden"] = ToggleHiddenItemsCommand,
-        ["file.newfolder"] = NewFolderCommand,
-        ["help.shortcuts"] = ShowShortcutsCommand,
-        ["layout.dualpane"] = ToggleDualPaneCommand,
-        ["layout.switchpane"] = new RelayCommand(SwitchPane),
-    };
 
     // ----- Tabs -------------------------------------------------------------------------
 

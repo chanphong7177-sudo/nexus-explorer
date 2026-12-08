@@ -529,5 +529,8 @@
         <TextBlock Grid.Column="5" VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.ActivePane.ViewModeText, Mode=OneWay, FallbackValue=''}" />
       </Grid>
     </Grid>
+
+    <!-- Command Center (Ctrl+Shift+P): covers the whole window, light-dismiss. -->
+    <views:CommandPalette x:Name="Palette" Grid.RowSpan="2" Canvas.ZIndex="10" />
   </Grid>
 </Window>

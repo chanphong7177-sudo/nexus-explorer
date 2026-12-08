@@ -31,7 +31,10 @@ public partial class App : Application
         {
             MainWindow = Services.GetRequiredService<MainWindow>();
             MainWindow.Activate();
-            StartUpdateCheck(log);
+            if (!LaunchOptions.Current.IsSecondaryWindow)
+            {
+                StartUpdateCheck(log);
+            }
         }
         catch (Exception ex)
         {
@@ -70,6 +73,8 @@ public partial class App : Application
         services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<IShortcutService, ShortcutService>();
         services.AddSingleton<IUpdateService, UpdateService>();
+        services.AddSingleton<ICommandUsageStore, SettingsCommandUsageStore>();
+        services.AddSingleton<ICommandRegistry, CommandRegistry>();
 
         // Navigation + file system. Folder contents come from the real file system.
         services.AddSingleton<INavigationService, NavigationService>();
