@@ -65,6 +65,31 @@ public sealed class NexusDatabase : INexusDatabase
             created_utc TEXT NOT NULL
         );
         """,
+
+        // v3 (0.9.0): Transfer Center queue and recent transfers
+        """
+        CREATE TABLE IF NOT EXISTS transfers (
+            id            INTEGER PRIMARY KEY,
+            kind          INTEGER NOT NULL,
+            sources       TEXT NOT NULL,
+            destination   TEXT NOT NULL,
+            verify        INTEGER NOT NULL DEFAULT 0,
+            state         INTEGER NOT NULL,
+            created_utc   TEXT NOT NULL,
+            started_utc   TEXT,
+            finished_utc  TEXT,
+            files_total   INTEGER NOT NULL DEFAULT 0,
+            files_done    INTEGER NOT NULL DEFAULT 0,
+            files_skipped INTEGER NOT NULL DEFAULT 0,
+            bytes_total   INTEGER NOT NULL DEFAULT 0,
+            bytes_done    INTEGER NOT NULL DEFAULT 0,
+            temp_path     TEXT,
+            message       TEXT,
+            errors        TEXT NOT NULL DEFAULT '[]',
+            owner         TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS ix_transfers_created ON transfers (created_utc DESC);
+        """,
     ];
 
     private readonly IAppLogger _log;

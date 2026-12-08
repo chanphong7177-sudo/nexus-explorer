@@ -58,6 +58,16 @@ public sealed class AppSettings
     /// <summary>Remember searches for suggestions (kept on this PC only).</summary>
     public bool KeepSearchHistory { get; set; } = true;
 
+    // Transfers
+    /// <summary>Compare every copied file with its original (SHA-256) before it gets its final name.</summary>
+    public bool VerifyTransfers { get; set; }
+
+    /// <summary>Copy and move with the Windows copy dialog instead of the Transfer Center.</summary>
+    public bool UseWindowsCopyEngine { get; set; }
+
+    /// <summary>Transfers that may run at the same time (others wait in the queue).</summary>
+    public int ParallelTransfers { get; set; } = 1;
+
     // Session
     public bool RestoreTabsOnLaunch { get; set; } = true;
     public List<TabItem> Tabs { get; set; } = [];

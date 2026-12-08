@@ -95,6 +95,7 @@ public sealed class ShortcutService : IShortcutService
         new("theme.toggle", "View", "Toggle light / dark theme", [new(VirtualKey.L, Ctrl | Shift)]),
         new("view.hidden", "View", "Show or hide hidden items", [new(VirtualKey.H, Ctrl)]),
         new("file.newfolder", "Files", "New folder", [new(VirtualKey.N, Ctrl | Shift)]),
+        new("transfers.open", "Files", "Transfer Center", [new(VirtualKey.J, Ctrl | Shift)]),
 
         new("help.shortcuts", "Help", "Keyboard shortcuts", [new(VirtualKey.F1), new((VirtualKey)191, Ctrl)]),
     ];

@@ -64,6 +64,14 @@ public static class Format
         };
     }
 
+    /// <summary>Time left, rounded the way people say it: "less than a minute", "about 4 min", "about 2 h 10 min".</summary>
+    public static string TimeLeft(TimeSpan span) => span.TotalSeconds switch
+    {
+        < 50 => "less than a minute left",
+        < 3600 => $"about {Math.Max(1, (int)Math.Round(span.TotalMinutes))} min left",
+        _ => $"about {(int)span.TotalHours} h {span.Minutes} min left",
+    };
+
     public static string Count(int count, string singular, string? plural = null) =>
         $"{count:N0} {(count == 1 ? singular : plural ?? singular + "s")}";
 }

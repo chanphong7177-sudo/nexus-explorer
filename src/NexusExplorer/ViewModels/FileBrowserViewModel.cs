@@ -15,6 +15,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     private readonly INotificationService _notifications;
     private readonly IAppLogger _log;
     private readonly IFileOperationService _operations;
+    private readonly ITransferService _transfers;
     private readonly IFileClipboardService _clipboard;
     private readonly ISettingsService _settings;
     private readonly ISearchService _search;
@@ -51,12 +52,14 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         ICleanupScanner cleanupScanner,
         ISearchHistoryStore searchHistory,
         ISearchIndexService searchIndex,
+        ITransferService transfers,
         IAppLogger log)
     {
         _settings = settings;
         _search = search;
         _searchHistory = searchHistory;
         _searchIndex = searchIndex;
+        _transfers = transfers;
         _duplicateFinder = duplicateFinder;
         _storageAnalyzer = storageAnalyzer;
         _cleanupScanner = cleanupScanner;
@@ -889,9 +892,20 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Copies or moves <paramref name="sources"/> into <paramref name="destination"/> (paste and drop).</summary>
+    /// <summary>
+    /// Copies or moves <paramref name="sources"/> into <paramref name="destination"/> (paste and drop).
+    /// Goes to the Transfer Center queue and returns once queued; the folder refreshes when it finishes.
+    /// With "Use the Windows copy dialog" on, Windows does it as before.
+    /// </summary>
     public async Task<FileOperationResult> TransferAsync(IReadOnlyList<string> sources, string destination, bool move)
     {
+        if (!_settings.Current.UseWindowsCopyEngine)
+        {
+            var job = _transfers.Enqueue(move ? TransferKind.Move : TransferKind.Copy, sources, destination);
+            _ = RefreshWhenTransferStopsAsync(job, destination);
+            return FileOperationResult.Ok();
+        }
+
         var result = move
             ? await _operations.MoveAsync(sources, destination)
             : await _operations.CopyAsync(sources, destination);
@@ -900,6 +914,34 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
                 ? sources.Select(s => Path.Combine(destination, Path.GetFileName(Path.TrimEndingDirectorySeparator(s))))
                 : null);
         return result;
+    }
+
+    private async Task RefreshWhenTransferStopsAsync(TransferJob job, string destination)
+    {
+        try
+        {
+            await _transfers.WhenStoppedAsync(job);
+            if (_disposed)
+            {
+                return;
+            }
+
+            var here = CurrentLocation.Path;
+            var affected = string.Equals(here, destination, StringComparison.OrdinalIgnoreCase)
+                || (job.Kind == TransferKind.Move && job.Sources.Any(s => string.Equals(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(s)), here, StringComparison.OrdinalIgnoreCase)));
+            if (affected || IsSearchPage)
+            {
+                var created = job.Results
+                    .Where(r => r.Action != TransferItemAction.FolderCreated || job.Sources.Contains(r.Source, StringComparer.OrdinalIgnoreCase))
+                    .Select(r => r.Destination)
+                    .Where(d => string.Equals(Path.GetDirectoryName(d), here, StringComparison.OrdinalIgnoreCase));
+                await AfterOperationAsync(FileOperationResult.Ok(), string.Empty, created.ToList());
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("Refresh after a transfer failed.", ex);
+        }
     }
 
     public async Task DeleteSelectionAsync(bool permanent)

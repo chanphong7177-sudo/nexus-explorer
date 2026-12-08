@@ -33,6 +33,9 @@ public partial class App : Application
             MainWindow.Activate();
             var index = Services.GetRequiredService<ISearchIndexService>();
             MainWindow.Closed += (_, _) => index.Dispose();
+            var transfers = Services.GetRequiredService<ITransferService>();
+            MainWindow.Closed += (_, _) => transfers.Dispose();
+            _ = transfers.InitializeAsync();
             if (!LaunchOptions.Current.IsSecondaryWindow)
             {
                 StartUpdateCheck(log);
@@ -104,6 +107,13 @@ public partial class App : Application
         services.AddSingleton<ISearchHistoryStore, SearchHistoryStore>();
         services.AddSingleton<ISearchIndexService, SearchIndexService>();
 
+        // Transfer Center
+        services.AddSingleton<IFileCopier, Win32FileCopier>();
+        services.AddSingleton<IRecycleBin, ShellRecycleBin>();
+        services.AddSingleton<TransferEngine>();
+        services.AddSingleton<ITransferStore, TransferStore>();
+        services.AddSingleton<ITransferService, TransferService>();
+
         // View models
         services.AddTransient<FileBrowserViewModel>();
         services.AddSingleton<Func<FileBrowserViewModel>>(sp => () => sp.GetRequiredService<FileBrowserViewModel>());
@@ -111,6 +121,7 @@ public partial class App : Application
         services.AddSingleton<InspectorViewModel>();
         services.AddSingleton<HomeViewModel>();
         services.AddTransient<SearchIndexViewModel>();
+        services.AddSingleton<TransferCenterViewModel>();
         services.AddSingleton<MainViewModel>();
 
         // Windows
