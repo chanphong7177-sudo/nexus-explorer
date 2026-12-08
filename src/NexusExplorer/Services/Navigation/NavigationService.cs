@@ -26,6 +26,9 @@ public interface INavigationService
     /// <summary>Recursive search for <paramref name="query"/> under <paramref name="folder"/>.</summary>
     Location Search(string folder, string query);
 
+    /// <summary>Search in several folders, or in every indexed location.</summary>
+    Location Search(SearchScope scope, string query);
+
     /// <summary>Duplicate finder page for <paramref name="folder"/>.</summary>
     Location Duplicates(string folder);
 
@@ -158,6 +161,28 @@ public sealed class NavigationService : INavigationService
             scope.Path)
         {
             Query = trimmed,
+            Scope = scope.Path,
+        };
+    }
+
+    public Location Search(SearchScope scope, string query)
+    {
+        if (!scope.AllIndexed && scope.Folders.Count == 1)
+        {
+            return Search(scope.Folders[0], query);
+        }
+
+        var trimmed = query.Trim();
+        var encoded = scope.Encode();
+        return new Location(
+            $"{Location.SearchPrefix}scope={Uri.EscapeDataString(encoded)}&q={Uri.EscapeDataString(trimmed)}",
+            LocationKind.Search,
+            $"“{trimmed}” in {scope.Describe()}",
+            Glyphs.Search,
+            scope.AllIndexed ? null : scope.Folders.FirstOrDefault())
+        {
+            Query = trimmed,
+            Scope = encoded,
         };
     }
 
@@ -182,7 +207,7 @@ public sealed class NavigationService : INavigationService
     private Location? ResolveTool(string key, LocationKind kind)
     {
         var query = key[(key.IndexOf('?') + 1)..];
-        string? folder = null, text = null;
+        string? folder = null, text = null, scope = null;
         foreach (var part in query.Split('&'))
         {
             var eq = part.IndexOf('=');
@@ -196,7 +221,14 @@ public sealed class NavigationService : INavigationService
             {
                 case "in": folder = value; break;
                 case "q": text = value; break;
+                case "scope": scope = value; break;
             }
+        }
+
+        if (kind == LocationKind.Search && scope is not null && !string.IsNullOrWhiteSpace(text))
+        {
+            var decoded = SearchScope.Decode(scope);
+            return decoded.IsEmpty ? null : Search(decoded, text);
         }
 
         if (folder is null || !System.IO.Path.IsPathFullyQualified(folder))

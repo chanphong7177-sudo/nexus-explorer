@@ -68,5 +68,8 @@ public sealed class FileItem
     /// <summary>The folder that holds the item, set for search results (which mix many folders).</summary>
     public string? ContainingFolder { get; init; }
 
+    /// <summary>Text around a content match (search results with content:"..."), one line.</summary>
+    public string? Snippet { get; init; }
+
     public bool IsContainer => Kind != FileItemKind.File;
 }

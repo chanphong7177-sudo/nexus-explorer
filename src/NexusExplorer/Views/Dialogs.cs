@@ -107,6 +107,47 @@ public static class Dialogs
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
+    /// <summary>Asks for one line of text. Returns the trimmed text, or null when cancelled.</summary>
+    public static async Task<string?> PromptTextAsync(XamlRoot root, string title, string label, string initialText, string confirmText)
+    {
+        var box = new TextBox { Header = label, Text = initialText, MinWidth = 360, AcceptsReturn = false };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = title,
+            Content = box,
+            PrimaryButtonText = confirmText,
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(initialText),
+            RequestedTheme = (root.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+        };
+
+        box.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(box.Text);
+        box.Loaded += (_, _) =>
+        {
+            box.Focus(FocusState.Programmatic);
+            box.SelectAll();
+        };
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text)
+            ? box.Text.Trim()
+            : null;
+    }
+
+    /// <summary>The Windows folder picker. Returns the chosen folder, or null when cancelled.</summary>
+    public static async Task<string?> PickFolderAsync(XamlRoot root)
+    {
+        if (root.ContentIslandEnvironment is not { } environment)
+        {
+            return null;
+        }
+
+        var picker = new Microsoft.Windows.Storage.Pickers.FolderPicker(environment.AppWindowId);
+        var result = await picker.PickSingleFolderAsync();
+        return result?.Path;
+    }
+
     private static FrameworkElement? FindDescendant(DependencyObject parent, string name)
     {
         var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent);

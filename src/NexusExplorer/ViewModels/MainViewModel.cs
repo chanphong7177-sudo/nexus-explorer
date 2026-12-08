@@ -36,7 +36,9 @@ public sealed partial class MainViewModel : ObservableObject
         IMetadataStore store,
         IAppLogger log,
         IUpdateService updates,
-        ICommandRegistry commands)
+        ICommandRegistry commands,
+        ISearchIndexService searchIndex,
+        ISearchHistoryStore searchHistory)
     {
         _browserFactory = browserFactory;
         Sidebar = sidebar;
@@ -51,6 +53,7 @@ public sealed partial class MainViewModel : ObservableObject
         _store = store;
         _log = log;
         _updates = updates;
+        InitializeSearch(searchIndex, searchHistory);
 
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         _updates.StatusChanged += (_, _) => _dispatcher.TryEnqueue(() =>

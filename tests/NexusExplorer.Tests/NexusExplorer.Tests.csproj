@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Automated tests for NEXUS Explorer's UI-free code (search, index, transfers, history, commands).
+    The app is a WinUI 3 executable, so instead of referencing it, the tests compile its service and
+    model source files directly (linked below). Every test works in its own folder under %TEMP% and
+    deletes it afterwards; nothing touches user folders.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>NexusExplorer.Tests</RootNamespace>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <NoWarn>$(NoWarn);CA1416;xUnit1051</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="PdfPig" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <!-- App sources under test: services and models that do not depend on WinUI. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\NexusExplorer\Models\**\*.cs" Link="App\Models\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\NexusExplorer\Services\**\*.cs" Link="App\Services\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\NexusExplorer\Helpers\Format.cs" Link="App\Helpers\Format.cs" />
+    <Compile Include="..\..\src\NexusExplorer\Helpers\ColorMath.cs" Link="App\Helpers\ColorMath.cs" />
+    <Compile Remove="..\..\src\NexusExplorer\Services\FileSystem\ThumbnailService.cs" />
+    <Compile Remove="..\..\src\NexusExplorer\Services\Preview\**\*.cs" />
+    <Compile Remove="..\..\src\NexusExplorer\Services\ShortcutService.cs" />
+    <Compile Remove="..\..\src\NexusExplorer\Services\ThemeService.cs" />
+  </ItemGroup>
+
+</Project>

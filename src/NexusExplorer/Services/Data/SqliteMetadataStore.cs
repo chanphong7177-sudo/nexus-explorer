@@ -4,48 +4,15 @@ using Microsoft.Data.Sqlite;
 namespace NexusExplorer.Services.Data;
 
 /// <summary>
-/// SQLite implementation of <see cref="IMetadataStore"/>. Database: %LocalAppData%\NexusExplorer\nexus.db.
-/// All queries run on the thread pool; a semaphore serializes writes. Schema changes go through
-/// <see cref="Migrations"/> keyed by <c>PRAGMA user_version</c>.
+/// SQLite implementation of <see cref="IMetadataStore"/> on the shared <see cref="INexusDatabase"/>
+/// (%LocalAppData%\NexusExplorer\nexus.db). All queries run on the thread pool; a semaphore serializes writes.
 /// </summary>
-public sealed class SqliteMetadataStore(IAppLogger log) : IMetadataStore
+public sealed class SqliteMetadataStore(INexusDatabase database) : IMetadataStore
 {
-    private static readonly string[] Migrations =
-    [
-        // v1: favorites + recent locations
-        """
-        CREATE TABLE IF NOT EXISTS favorites (
-            location_key TEXT PRIMARY KEY COLLATE NOCASE,
-            title        TEXT NOT NULL,
-            kind         INTEGER NOT NULL,
-            glyph        TEXT NOT NULL,
-            path         TEXT,
-            sort_order   INTEGER NOT NULL DEFAULT 0,
-            added_utc    TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS recent_locations (
-            location_key     TEXT PRIMARY KEY COLLATE NOCASE,
-            title            TEXT NOT NULL,
-            kind             INTEGER NOT NULL,
-            glyph            TEXT NOT NULL,
-            path             TEXT,
-            visit_count      INTEGER NOT NULL DEFAULT 1,
-            last_visited_utc TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS ix_recent_last_visited ON recent_locations (last_visited_utc DESC);
-        """,
-    ];
-
     private const int MaxRecent = 200;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly HashSet<string> _favoriteKeys = new(StringComparer.OrdinalIgnoreCase);
-    private readonly string _connectionString = new SqliteConnectionStringBuilder
-    {
-        DataSource = AppPaths.DatabaseFile,
-        Mode = SqliteOpenMode.ReadWriteCreate,
-        Pooling = true,
-    }.ToString();
 
     private Task? _initialization;
 
@@ -53,7 +20,13 @@ public sealed class SqliteMetadataStore(IAppLogger log) : IMetadataStore
     public event EventHandler? RecentChanged;
 
     public Task InitializeAsync(CancellationToken cancellationToken = default) =>
-        _initialization ??= Task.Run(InitializeCore, cancellationToken);
+        _initialization ??= InitializeCoreAsync();
+
+    private async Task InitializeCoreAsync()
+    {
+        await database.InitializeAsync().ConfigureAwait(false);
+        await Task.Run(LoadFavoriteKeys).ConfigureAwait(false);
+    }
 
     public bool IsFavorite(string locationKey)
     {
@@ -137,36 +110,9 @@ public sealed class SqliteMetadataStore(IAppLogger log) : IMetadataStore
         RecentChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void InitializeCore()
+    private void LoadFavoriteKeys()
     {
-        AppPaths.EnsureCreated();
-        using var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-
-        using (var pragma = connection.CreateCommand())
-        {
-            pragma.CommandText = "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;";
-            pragma.ExecuteNonQuery();
-        }
-
-        long version;
-        using (var read = connection.CreateCommand())
-        {
-            read.CommandText = "PRAGMA user_version;";
-            version = (long)(read.ExecuteScalar() ?? 0L);
-        }
-
-        for (var i = (int)version; i < Migrations.Length; i++)
-        {
-            using var transaction = connection.BeginTransaction();
-            using var migrate = connection.CreateCommand();
-            migrate.Transaction = transaction;
-            migrate.CommandText = Migrations[i] + $"\nPRAGMA user_version = {i + 1};";
-            migrate.ExecuteNonQuery();
-            transaction.Commit();
-            log.Info($"Metadata database migrated to schema v{i + 1}.");
-        }
-
+        using var connection = database.Open();
         using var keys = connection.CreateCommand();
         keys.CommandText = "SELECT location_key FROM favorites;";
         using var reader = keys.ExecuteReader();
@@ -188,8 +134,7 @@ public sealed class SqliteMetadataStore(IAppLogger log) : IMetadataStore
         {
             await Task.Run(() =>
             {
-                using var connection = new SqliteConnection(_connectionString);
-                connection.Open();
+                using var connection = database.Open();
                 using var command = connection.CreateCommand();
                 command.CommandText = sql;
                 bind?.Invoke(command);
@@ -208,8 +153,7 @@ public sealed class SqliteMetadataStore(IAppLogger log) : IMetadataStore
         return await Task.Run<IReadOnlyList<StoredLocation>>(() =>
         {
             var result = new List<StoredLocation>();
-            using var connection = new SqliteConnection(_connectionString);
-            connection.Open();
+            using var connection = database.Open();
             using var command = connection.CreateCommand();
             command.CommandText = sql;
             bind?.Invoke(command);

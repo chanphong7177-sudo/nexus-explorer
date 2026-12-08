@@ -51,6 +51,13 @@ public sealed class AppSettings
     /// <summary>Ids of recently run commands, newest first (Command Center "Recently used").</summary>
     public List<string> RecentCommands { get; set; } = [];
 
+    // Search
+    /// <summary>The background indexer is paused by the user.</summary>
+    public bool SearchIndexPaused { get; set; }
+
+    /// <summary>Remember searches for suggestions (kept on this PC only).</summary>
+    public bool KeepSearchHistory { get; set; } = true;
+
     // Session
     public bool RestoreTabsOnLaunch { get; set; } = true;
     public List<TabItem> Tabs { get; set; } = [];

@@ -49,10 +49,14 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         IDuplicateFinder duplicateFinder,
         IStorageAnalyzer storageAnalyzer,
         ICleanupScanner cleanupScanner,
+        ISearchHistoryStore searchHistory,
+        ISearchIndexService searchIndex,
         IAppLogger log)
     {
         _settings = settings;
         _search = search;
+        _searchHistory = searchHistory;
+        _searchIndex = searchIndex;
         _duplicateFinder = duplicateFinder;
         _storageAnalyzer = storageAnalyzer;
         _cleanupScanner = cleanupScanner;
@@ -531,10 +535,15 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         IsSampleData = false;
 
         var query = SearchQuery.Parse(location.Query ?? string.Empty);
+        var scope = SearchScope.Decode(location.Scope);
+        NotifySearchChips();
         SearchWarningText = query.Warnings.Count > 0 ? string.Join("  ·  ", query.Warnings) : null;
-        if (query.IsEmpty || location.Path is not { } root)
+        SearchInterpretationText = query.Interpretation is { Length: > 0 } reading ? $"Showing {reading}" : null;
+        SearchSourceText = null;
+        UpdateIndexOffer(scope);
+        if (query.IsEmpty || scope.IsEmpty)
         {
-            SearchStatusText = "Type a name or a filter such as kind:image, size:>10mb or modified:week, then press Enter.";
+            SearchStatusText = "Type a name or a filter such as kind:image, size:>10mb, modified:week or “PDFs this month”, then press Enter.";
             return [];
         }
 
@@ -575,7 +584,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
 
         try
         {
-            var summary = await _search.SearchAsync(root, query, _settings.Current.ShowHiddenItems, batch =>
+            var request = new SearchRequest(scope, query, _settings.Current.ShowHiddenItems);
+            var summary = await _search.SearchAsync(request, batch =>
             {
                 pending.Enqueue(batch);
                 if (Interlocked.Exchange(ref drainQueued, 1) == 0)
@@ -587,14 +597,8 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
             token.ThrowIfCancellationRequested();
             Drain();
 
-            var text = $"{Format.Count(summary.Matches, "result")} in {Format.Count(summary.FoldersScanned, "folder")}  ·  {summary.Elapsed.TotalSeconds:0.0} s";
-            if (summary.HitLimit)
-            {
-                text += $"  ·  stopped at {_search.MaxResults:N0}, narrow the search to see the rest";
-            }
-
-            SearchStatusText = text;
-            _log.Info($"Search “{location.Query}” in {root}: {summary.Matches} matches, {summary.FoldersScanned} folders, {summary.Elapsed.TotalMilliseconds:0} ms.");
+            SearchStatusText = DescribeSearchSummary(summary, query);
+            _log.Info($"Search in {scope.Describe()}: {summary.Matches} matches, {summary.IndexedFolders} indexed + {summary.LiveFolders} live scopes, {summary.FoldersScanned} folders, {summary.Elapsed.TotalMilliseconds:0} ms.");
         }
         finally
         {
@@ -608,18 +612,41 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Opens a recursive search for <paramref name="text"/> under the current folder (or the folder being searched).</summary>
+    /// <remarks>
+    /// On a search page the search keeps its scope. Where there is no folder on screen (Home, Recent…)
+    /// it searches every indexed location instead, if any.
+    /// </remarks>
     public void SearchHere(string text)
     {
-        var scope = CurrentLocation.IsToolPage && CurrentLocation.Path is { } toolPath
-            ? _navigation.FromPath(toolPath)
-            : CurrentLocation;
-        if (scope.Path is null || string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text))
         {
-            _notifications.Show("Open a folder to search", "Search looks inside the folder on screen and all its subfolders.", NotificationSeverity.Informational);
             return;
         }
 
-        _ = NavigateAsync(_navigation.Search(scope.Path, text.Trim()));
+        if (IsSearchPage && !CurrentSearchScope.IsEmpty)
+        {
+            OpenSearch(CurrentSearchScope, text);
+            return;
+        }
+
+        var scope = CurrentLocation.IsToolPage && CurrentLocation.Path is { } toolPath
+            ? _navigation.FromPath(toolPath)
+            : CurrentLocation;
+        if (scope.Path is not null)
+        {
+            OpenSearch(SearchScope.ForFolder(scope.Path), text);
+        }
+        else if (_searchIndex.Roots.Count > 0)
+        {
+            OpenSearch(SearchScope.Indexed, text);
+        }
+        else
+        {
+            _notifications.Show(
+                "Open a folder to search",
+                "Search looks inside the folder on screen and all its subfolders. To search from anywhere, add folders to the search index (Command Center: “Manage search index”).",
+                NotificationSeverity.Informational);
+        }
     }
 
     /// <summary>Opens the duplicate finder, storage analyzer or cleanup page for the folder on screen (or <paramref name="folder"/>).</summary>

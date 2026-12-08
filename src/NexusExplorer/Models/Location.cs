@@ -55,6 +55,12 @@ public sealed record Location(string Key, LocationKind Kind, string Title, strin
     /// <summary>The search text of a <see cref="LocationKind.Search"/> location, otherwise null.</summary>
     public string? Query { get; init; }
 
+    /// <summary>
+    /// Where a <see cref="LocationKind.Search"/> location looks, encoded: "index" for all indexed locations,
+    /// otherwise folder paths joined by "|". Null for other kinds.
+    /// </summary>
+    public string? Scope { get; init; }
+
     /// <summary>True when the location is a real place on disk that can be pinned or recorded as recent.</summary>
     public bool IsPhysical => !IsVirtual && Path is not null;
 

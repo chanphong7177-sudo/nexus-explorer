@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+  x:Class="NexusExplorer.Views.SearchIndexPanel"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:helpers="using:NexusExplorer.Helpers"
+  xmlns:vm="using:NexusExplorer.ViewModels">
+  <StackPanel Width="560" Spacing="14">
+    <TextBlock Style="{StaticResource NexusCaptionTextStyle}" TextWrapping="Wrap">
+      Indexed locations answer searches instantly and can be searched by the text inside documents (TXT, PDF, Word, Excel, PowerPoint, OpenDocument). The index is built in the background at low priority, stays on this PC, and nothing is uploaded. Only the folders you add here are indexed.
+    </TextBlock>
+
+    <!-- Status -->
+    <Grid ColumnSpacing="10">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Spacing="2">
+        <TextBlock Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" TextWrapping="Wrap" />
+        <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.SizeText, Mode=OneWay}" />
+      </StackPanel>
+      <Button Grid.Column="1" VerticalAlignment="Center" Command="{x:Bind ViewModel.TogglePauseCommand}" Content="{x:Bind ViewModel.PauseText, Mode=OneWay}" />
+    </Grid>
+
+    <!-- Locations -->
+    <Grid>
+      <TextBlock Style="{StaticResource NexusSectionHeaderTextStyle}" Text="INDEXED LOCATIONS" />
+    </Grid>
+    <TextBlock
+      Style="{StaticResource NexusTertiaryTextStyle}"
+      Text="Nothing is indexed yet. Searches still work: they scan the folders live, which is slower and cannot look inside documents as quickly."
+      TextWrapping="Wrap"
+      Visibility="{x:Bind helpers:XamlHelpers.Show(ViewModel.IsEmpty), Mode=OneWay}" />
+    <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{x:Bind ViewModel.Locations}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:IndexLocationViewModel">
+            <Grid Padding="0,8" BorderBrush="{ThemeResource NexusDividerBrush}" BorderThickness="0,0,0,1" ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <FontIcon VerticalAlignment="Top" Margin="0,2,0,0" FontSize="16" Glyph="{x:Bind Glyph}" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Path}" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind StateText}" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind CountsText}" />
+              </StackPanel>
+              <DropDownButton Grid.Column="2" VerticalAlignment="Top" AutomationProperties.Name="Location actions" Content="Actions" FontSize="12">
+                <DropDownButton.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuFlyoutItem Click="Rescan_Click" Tag="{x:Bind}" Text="Check for changes now" />
+                    <MenuFlyoutItem Click="Rebuild_Click" Tag="{x:Bind}" Text="Rebuild this location" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Click="Remove_Click" Tag="{x:Bind}" Text="Remove from the index" />
+                  </MenuFlyout>
+                </DropDownButton.Flyout>
+              </DropDownButton>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button Click="AddFolder_Click" Style="{StaticResource AccentButtonStyle}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <FontIcon FontSize="14" Glyph="&#xE710;" />
+          <TextBlock Text="Add a folder or drive…" />
+        </StackPanel>
+      </Button>
+      <CheckBox x:Name="IncludeContentBox" Content="Also index text inside documents" IsChecked="True" />
+    </StackPanel>
+    <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" TextWrapping="Wrap">
+      Windows and program folders are refused. Inside a location, NEXUS skips folders such as node_modules, .git and AppData, never follows junctions or symbolic links, and skips files it may not read. Online-only cloud files are not downloaded to read them.
+    </TextBlock>
+
+    <Rectangle Style="{StaticResource NexusDividerStyle}" />
+
+    <!-- History -->
+    <TextBlock Style="{StaticResource NexusSectionHeaderTextStyle}" Text="SEARCH HISTORY" />
+    <Grid ColumnSpacing="10">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <ToggleSwitch
+        Header="Remember searches for suggestions"
+        IsOn="{x:Bind ViewModel.KeepHistory, Mode=TwoWay}"
+        OffContent="Off"
+        OnContent="On (last 100, stored on this PC)" />
+      <Button Grid.Column="1" VerticalAlignment="Bottom" Click="ClearHistory_Click" Content="Clear history" />
+    </Grid>
+
+    <Rectangle Style="{StaticResource NexusDividerStyle}" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button Click="RebuildAll_Click" Content="Rebuild the whole index" />
+      <TextBlock VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="Starts every location over. Your files are not touched." />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

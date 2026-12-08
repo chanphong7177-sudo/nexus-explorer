@@ -5,6 +5,7 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:helpers="using:NexusExplorer.Helpers"
   xmlns:models="using:NexusExplorer.Models"
+  xmlns:search="using:NexusExplorer.Services.Search"
   xmlns:views="using:NexusExplorer.Views"
   xmlns:vm="using:NexusExplorer.ViewModels"
   Title="NEXUS Explorer">
@@ -187,6 +188,15 @@
                 <Button
                   HorizontalAlignment="Stretch"
                   HorizontalContentAlignment="Left"
+                  Click="SearchIndexSettings_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <FontIcon FontSize="14" Glyph="&#xE721;" />
+                    <TextBlock Text="Search index and history" />
+                  </StackPanel>
+                </Button>
+                <Button
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Left"
                   Command="{x:Bind ViewModel.ShowShortcutsCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="10">
                     <FontIcon FontSize="14" Glyph="&#xE765;" />
@@ -303,12 +313,30 @@
           Grid.Column="2"
           Width="280"
           VerticalAlignment="Center"
+          GotFocus="SearchBox_GotFocus"
           PlaceholderText="Filter · Enter searches subfolders"
           QueryIcon="Find"
           QuerySubmitted="SearchBox_QuerySubmitted"
+          SuggestionChosen="SearchBox_SuggestionChosen"
           Text="{x:Bind ViewModel.ActivePane.SearchText, Mode=OneWay, FallbackValue=''}"
           TextChanged="SearchBox_TextChanged"
-          ToolTipService.ToolTip="Typing filters this folder. Enter searches it and all subfolders (Ctrl+F). Filters: kind:image  ext:pdf  size:&gt;10mb  modified:week  content:&quot;text&quot;" />
+          ToolTipService.ToolTip="Typing filters this folder. Enter searches it and all subfolders (Ctrl+F). Filters: kind:image  ext:pdf  size:&gt;10mb  modified:week  content:&quot;text&quot;  ·  or plain words: PDFs this month">
+          <AutoSuggestBox.ItemTemplate>
+            <DataTemplate x:DataType="search:SearchSuggestion">
+              <Grid Padding="0,4" ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Margin="0,2,0,0" VerticalAlignment="Top" FontSize="13" Glyph="{x:Bind Glyph}" />
+                <StackPanel Grid.Column="1">
+                  <TextBlock Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind Detail}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </AutoSuggestBox.ItemTemplate>
+        </AutoSuggestBox>
 
         <!-- View mode segmented control -->
         <Border

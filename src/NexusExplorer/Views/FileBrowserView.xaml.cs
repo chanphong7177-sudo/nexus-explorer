@@ -21,6 +21,7 @@ public sealed partial class FileBrowserView : UserControl
     private readonly MainViewModel _main;
     private readonly IThumbnailService _thumbnails;
     private readonly ISettingsService _settings;
+    private readonly ISearchIndexService _searchIndex;
     private bool _syncingSelection;
     private FileItemViewModel? _contextItem;
 
@@ -29,6 +30,7 @@ public sealed partial class FileBrowserView : UserControl
         _main = App.Current.Services.GetRequiredService<MainViewModel>();
         _thumbnails = App.Current.Services.GetRequiredService<IThumbnailService>();
         _settings = App.Current.Services.GetRequiredService<ISettingsService>();
+        _searchIndex = App.Current.Services.GetRequiredService<ISearchIndexService>();
         InitializeComponent();
 
         // In dual-pane mode, clicking or tabbing into a pane makes it the one the toolbar acts on.
@@ -808,5 +810,155 @@ public sealed partial class FileBrowserView : UserControl
             Browser?.OpenStorageRow(row);
             e.Handled = true;
         }
+    }
+
+    // ----- Search page (0.9.0) ----------------------------------------------------------------------
+
+    /// <summary>Filter chip menu items carry "group|token" in their Tag ("size|size:&gt;1gb"; "size|" clears).</summary>
+    private void SearchFilter_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string tag } && tag.Split('|', 2) is [var group, var value])
+        {
+            Browser?.ApplySearchFilter(group, value);
+        }
+    }
+
+    private void ClearSearchFilters_Click(object sender, RoutedEventArgs e) => Browser?.ClearSearchFilters();
+
+    private void ContentFilterFlyout_Opening(object sender, object e)
+    {
+        ContentFilterBox.Text = Browser?.SearchContentValue ?? string.Empty;
+        ContentFilterBox.SelectAll();
+    }
+
+    private void ContentFilterBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            ApplyContentFilter(ContentFilterBox.Text);
+        }
+    }
+
+    private void ContentFilterApply_Click(object sender, RoutedEventArgs e) => ApplyContentFilter(ContentFilterBox.Text);
+
+    private void ContentFilterClear_Click(object sender, RoutedEventArgs e) => ApplyContentFilter(null);
+
+    private void ApplyContentFilter(string? text)
+    {
+        ContentFilterFlyout.Hide();
+        Browser?.ApplySearchFilter("content", text);
+    }
+
+    private async void SaveSearch_Click(object sender, RoutedEventArgs e)
+    {
+        if (Browser is not { IsSearchPage: true } browser || XamlRoot is null)
+        {
+            return;
+        }
+
+        var name = await Dialogs.PromptTextAsync(XamlRoot, "Save search", "Name", browser.CurrentLocation.Query ?? string.Empty, "Save");
+        if (name is not null)
+        {
+            await browser.SaveSearchAsync(name);
+        }
+    }
+
+    private async void IndexSearchScope_Click(object sender, RoutedEventArgs e)
+    {
+        if (Browser is { } browser)
+        {
+            await browser.IndexSearchScopeAsync();
+        }
+    }
+
+    /// <summary>Builds the scope menu each time it opens: folders searched, drives, indexed locations.</summary>
+    private void ScopeFlyout_Opening(object sender, object e)
+    {
+        if (sender is not MenuFlyout menu || Browser is not { } browser)
+        {
+            return;
+        }
+
+        menu.Items.Clear();
+        var scope = browser.CurrentSearchScope;
+        var roots = _searchIndex.Roots;
+
+        if (scope.AllIndexed)
+        {
+            menu.Items.Add(new MenuFlyoutItem { Text = "Every indexed location", IsEnabled = false, Icon = new FontIcon { Glyph = "" } });
+        }
+        else
+        {
+            foreach (var folder in scope.Folders)
+            {
+                var item = new ToggleMenuFlyoutItem { Text = folder, IsChecked = true, IsEnabled = scope.Folders.Count > 1 };
+                ToolTipService.SetToolTip(item, scope.Folders.Count > 1 ? "Stop searching this folder" : "The folder being searched");
+                item.Click += (_, _) => browser.RemoveSearchFolder(folder);
+                menu.Items.Add(item);
+            }
+        }
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+
+        var addFolder = new MenuFlyoutItem { Text = "Also search a folder…", Icon = new FontIcon { Glyph = "" } };
+        addFolder.Click += async (_, _) =>
+        {
+            if (XamlRoot is { } root && await Dialogs.PickFolderAsync(root) is { } path)
+            {
+                browser.AddSearchFolder(path);
+            }
+        };
+        menu.Items.Add(addFolder);
+
+        var drives = new MenuFlyoutSubItem { Text = "Search a whole drive", Icon = new FontIcon { Glyph = "" } };
+        foreach (var drive in _main.Sidebar.Groups.Where(g => g.Section == SidebarSection.Drives).SelectMany(g => g))
+        {
+            if (drive.Location.Path is { } driveRoot)
+            {
+                var item = new MenuFlyoutItem { Text = drive.Title };
+                item.Click += (_, _) => browser.SetSearchScope(SearchScope.ForFolder(driveRoot));
+                drives.Items.Add(item);
+            }
+        }
+
+        if (drives.Items.Count > 0)
+        {
+            menu.Items.Add(drives);
+        }
+
+        var everything = new MenuFlyoutItem
+        {
+            Text = roots.Count > 0 ? "Search every indexed location" : "Search every indexed location (none yet)",
+            Icon = new FontIcon { Glyph = "" },
+            IsEnabled = roots.Count > 0 && !scope.AllIndexed,
+        };
+        everything.Click += (_, _) => browser.SetSearchScope(SearchScope.Indexed);
+        menu.Items.Add(everything);
+
+        if (roots.Count > 0)
+        {
+            var indexed = new MenuFlyoutSubItem { Text = "Search one indexed location" };
+            foreach (var indexedRoot in roots)
+            {
+                var item = new MenuFlyoutItem { Text = indexedRoot.Path };
+                item.Click += (_, _) => browser.SetSearchScope(SearchScope.ForFolder(indexedRoot.Path));
+                indexed.Items.Add(item);
+            }
+
+            menu.Items.Add(indexed);
+        }
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+        if (browser.CanIndexSearchScope)
+        {
+            var index = new MenuFlyoutItem { Text = "Index these folders for instant search" };
+            index.Click += async (_, _) => await browser.IndexSearchScopeAsync();
+            menu.Items.Add(index);
+        }
+
+        var manage = new MenuFlyoutItem { Text = "Manage search index…", Icon = new FontIcon { Glyph = "" } };
+        manage.Click += (_, _) => _main.OpenSearchIndexSettings();
+        menu.Items.Add(manage);
     }
 }

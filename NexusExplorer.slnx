@@ -8,4 +8,7 @@
     <Project Path="src/NexusExplorer/NexusExplorer.csproj" />
     <Project Path="src/NexusExplorer.Setup/NexusExplorer.Setup.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NexusExplorer.Tests/NexusExplorer.Tests.csproj" />
+  </Folder>
 </Solution>

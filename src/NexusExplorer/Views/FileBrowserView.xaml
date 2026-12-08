@@ -207,7 +207,14 @@
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <FontIcon VerticalAlignment="Center" FontSize="16" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
-        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Name}" />
+        <Grid Grid.Column="1" ColumnSpacing="10">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <TextBlock VerticalAlignment="Center" Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind SnippetText}" TextTrimming="CharacterEllipsis" Visibility="{x:Bind SnippetVisibility}" />
+        </Grid>
         <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind SubtitleText}" />
       </Grid>
     </DataTemplate>
@@ -233,7 +240,14 @@
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
           <FontIcon VerticalAlignment="Center" FontSize="16" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
-          <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Name}" />
+          <Grid Grid.Column="1" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock VerticalAlignment="Center" Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind SnippetText}" TextTrimming="CharacterEllipsis" Visibility="{x:Bind SnippetVisibility}" />
+          </Grid>
         </Grid>
         <TextBlock Grid.Column="1" Padding="10,0" VerticalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind DateText}" />
         <TextBlock Grid.Column="2" Padding="10,0" VerticalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind TypeText}" />
@@ -278,6 +292,172 @@
             Text="{x:Bind Browser.SearchWarningText, Mode=OneWay, FallbackValue=''}"
             TextWrapping="Wrap"
             Visibility="{x:Bind helpers:XamlHelpers.ShowIfText(Browser.SearchWarningText), Mode=OneWay, FallbackValue=Collapsed}" />
+          <TextBlock
+            Style="{StaticResource NexusTertiaryTextStyle}"
+            Text="{x:Bind Browser.SearchInterpretationText, Mode=OneWay, FallbackValue=''}"
+            TextWrapping="Wrap"
+            Visibility="{x:Bind helpers:XamlHelpers.ShowIfText(Browser.SearchInterpretationText), Mode=OneWay, FallbackValue=Collapsed}" />
+
+          <!-- Search filters. Every chip rewrites the query text, so the search box, history and saved searches stay in step. -->
+          <ScrollViewer
+            Margin="0,8,0,0"
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Enabled"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled"
+            Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsSearchPage), Mode=OneWay, FallbackValue=Collapsed}">
+            <StackPanel Padding="0,0,0,6" Orientation="Horizontal" Spacing="6">
+              <DropDownButton
+                Padding="10,4"
+                AutomationProperties.Name="Search location"
+                FontSize="12"
+                ToolTipService.ToolTip="Where this search looks">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon FontSize="12" Glyph="&#xE8B7;" />
+                  <TextBlock MaxWidth="320" Text="{x:Bind Browser.SearchScopeLabel, Mode=OneWay, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <DropDownButton.Flyout>
+                  <MenuFlyout Opening="ScopeFlyout_Opening" Placement="BottomEdgeAlignedLeft" />
+                </DropDownButton.Flyout>
+              </DropDownButton>
+
+              <DropDownButton Padding="10,4" Content="{x:Bind Browser.SearchTypeLabel, Mode=OneWay, FallbackValue='Type'}" FontSize="12">
+                <DropDownButton.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|" Text="Any type" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:folder" Text="Folders" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:file" Text="Files" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:document" Text="Documents" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:pdf" Text="PDFs" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:spreadsheet" Text="Spreadsheets" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:presentation" Text="Presentations" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:text" Text="Text files" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:image" Text="Images" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:video" Text="Videos" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:audio" Text="Audio" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:archive" Text="Archives" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:code" Text="Code" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="type|kind:executable" Text="Apps" />
+                  </MenuFlyout>
+                </DropDownButton.Flyout>
+              </DropDownButton>
+
+              <DropDownButton Padding="10,4" Content="{x:Bind Browser.SearchSizeLabel, Mode=OneWay, FallbackValue='Size'}" FontSize="12">
+                <DropDownButton.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="size|" Text="Any size" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="size|size:&lt;1mb" Text="Smaller than 1 MB" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="size|size:&gt;10mb" Text="Larger than 10 MB" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="size|size:&gt;100mb" Text="Larger than 100 MB" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="size|size:&gt;500mb" Text="Larger than 500 MB" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="size|size:&gt;1gb" Text="Larger than 1 GB" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="size|size:&gt;4gb" Text="Larger than 4 GB" />
+                  </MenuFlyout>
+                </DropDownButton.Flyout>
+              </DropDownButton>
+
+              <DropDownButton Padding="10,4" Content="{x:Bind Browser.SearchModifiedLabel, Mode=OneWay, FallbackValue='Modified'}" FontSize="12">
+                <DropDownButton.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="modified|" Text="Any time" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="modified|modified:today" Text="Today" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="modified|modified:yesterday" Text="Yesterday" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="modified|modified:thisweek" Text="This week" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="modified|modified:lastweek" Text="Last week" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="modified|modified:thismonth" Text="This month" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="modified|modified:lastmonth" Text="Last month" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="modified|modified:thisyear" Text="This year" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="modified|modified:lastyear" Text="Last year" />
+                  </MenuFlyout>
+                </DropDownButton.Flyout>
+              </DropDownButton>
+
+              <DropDownButton Padding="10,4" Content="{x:Bind Browser.SearchCreatedLabel, Mode=OneWay, FallbackValue='Created'}" FontSize="12">
+                <DropDownButton.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="created|" Text="Any time" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="created|created:today" Text="Today" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="created|created:thisweek" Text="This week" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="created|created:thismonth" Text="This month" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="created|created:lastmonth" Text="Last month" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="created|created:thisyear" Text="This year" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="created|created:lastyear" Text="Last year" />
+                  </MenuFlyout>
+                </DropDownButton.Flyout>
+              </DropDownButton>
+
+              <DropDownButton Padding="10,4" FontSize="12" ToolTipService.ToolTip="Finds files whose text contains these words (TXT, PDF, Word, Excel, PowerPoint and more). Large or password-protected files are skipped.">
+                <TextBlock MaxWidth="220" Text="{x:Bind Browser.SearchContentLabel, Mode=OneWay, FallbackValue='Contains text'}" TextTrimming="CharacterEllipsis" />
+                <DropDownButton.Flyout>
+                  <Flyout x:Name="ContentFilterFlyout" Opening="ContentFilterFlyout_Opening" Placement="BottomEdgeAlignedLeft">
+                    <StackPanel Width="300" Spacing="10">
+                      <TextBox
+                        x:Name="ContentFilterBox"
+                        Header="Text inside the file"
+                        KeyDown="ContentFilterBox_KeyDown"
+                        PlaceholderText="for example: quarterly report" />
+                      <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
+                        <Button Click="ContentFilterClear_Click" Content="Clear" />
+                        <Button Click="ContentFilterApply_Click" Content="Search" Style="{StaticResource AccentButtonStyle}" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Flyout>
+                </DropDownButton.Flyout>
+              </DropDownButton>
+
+              <DropDownButton Padding="10,4" Content="{x:Bind Browser.SearchHiddenLabel, Mode=OneWay, FallbackValue='Hidden items'}" FontSize="12">
+                <DropDownButton.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="hidden|" Text="Follow the “Show hidden items” setting" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="hidden|hidden:yes" Text="Hidden items only" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="hidden|hidden:no" Text="No hidden items" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="attr|attr:readonly" Text="Read-only only" />
+                    <MenuFlyoutItem Click="SearchFilter_Click" Tag="attr|" Text="Any attributes" />
+                  </MenuFlyout>
+                </DropDownButton.Flyout>
+              </DropDownButton>
+
+              <Button
+                Padding="10,4"
+                Click="ClearSearchFilters_Click"
+                Content="Clear filters"
+                FontSize="12"
+                Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.HasSearchFilters), Mode=OneWay, FallbackValue=Collapsed}" />
+
+              <AppBarSeparator Padding="0" />
+
+              <Button Padding="10,4" Click="SaveSearch_Click" FontSize="12" ToolTipService.ToolTip="Keep this search (words, filters and location) to run again later">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon FontSize="12" Glyph="&#xE734;" />
+                  <TextBlock Text="Save search" />
+                </StackPanel>
+              </Button>
+              <Button
+                Padding="10,4"
+                Click="IndexSearchScope_Click"
+                FontSize="12"
+                ToolTipService.ToolTip="Adds these folders to the local search index so later searches answer instantly and can look inside documents. Stays on this PC."
+                Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.CanIndexSearchScope), Mode=OneWay, FallbackValue=Collapsed}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon FontSize="12" Glyph="&#xE721;" />
+                  <TextBlock Text="Index for instant search" />
+                </StackPanel>
+              </Button>
+              <Border
+                VerticalAlignment="Center"
+                Style="{StaticResource NexusBadgeBorderStyle}"
+                ToolTipService.ToolTip="Where the results came from: the local index, a live scan of the folders, or both"
+                Visibility="{x:Bind helpers:XamlHelpers.ShowIfText(Browser.SearchSourceText), Mode=OneWay, FallbackValue=Collapsed}">
+                <TextBlock FontSize="11" Text="{x:Bind Browser.SearchSourceText, Mode=OneWay, FallbackValue=''}" />
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
         </StackPanel>
         <Border
           Grid.Column="1"

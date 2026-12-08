@@ -63,7 +63,14 @@ public sealed partial class FileItemViewModel(FileItem model) : ObservableObject
     /// <summary>Accessible name used by list containers (screen readers, UI Automation).</summary>
     public override string ToString() => Name;
 
-    public string ToolTipText => Model.IsSample ? $"{Model.Name}\nSample data (not on disk)" : $"{Model.Name}\n{Model.FullPath}";
+    public string ToolTipText => Model.IsSample
+        ? $"{Model.Name}\nSample data (not on disk)"
+        : Model.Snippet is { } snippet ? $"{Model.Name}\n{Model.FullPath}\n\n{snippet}" : $"{Model.Name}\n{Model.FullPath}";
+
+    /// <summary>Text around a content match, shown under the name in search results.</summary>
+    public string SnippetText => Model.Snippet ?? string.Empty;
+
+    public Visibility SnippetVisibility => Model.Snippet is null ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>Builds a shortcut item for a location (libraries, drives, favorites, recent).</summary>
     public static FileItem FromLocation(Location location, DateTimeOffset? timestamp = null, string? note = null, DriveDescriptor? drive = null)

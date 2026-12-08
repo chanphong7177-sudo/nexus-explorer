@@ -31,9 +31,18 @@ public partial class App : Application
         {
             MainWindow = Services.GetRequiredService<MainWindow>();
             MainWindow.Activate();
+            var index = Services.GetRequiredService<ISearchIndexService>();
+            MainWindow.Closed += (_, _) => index.Dispose();
             if (!LaunchOptions.Current.IsSecondaryWindow)
             {
                 StartUpdateCheck(log);
+
+                // The indexer starts after the window is up and the first folder has loaded, at low priority.
+                index.Start(TimeSpan.FromSeconds(15));
+            }
+            else
+            {
+                index.StartReadOnly();
             }
         }
         catch (Exception ex)
@@ -90,7 +99,10 @@ public partial class App : Application
         services.AddSingleton<ICleanupScanner, CleanupScanner>();
 
         // Data
+        services.AddSingleton<INexusDatabase>(sp => new NexusDatabase(AppPaths.DatabaseFile, sp.GetRequiredService<IAppLogger>()));
         services.AddSingleton<IMetadataStore, SqliteMetadataStore>();
+        services.AddSingleton<ISearchHistoryStore, SearchHistoryStore>();
+        services.AddSingleton<ISearchIndexService, SearchIndexService>();
 
         // View models
         services.AddTransient<FileBrowserViewModel>();
@@ -98,6 +110,7 @@ public partial class App : Application
         services.AddSingleton<NavigationViewModel>();
         services.AddSingleton<InspectorViewModel>();
         services.AddSingleton<HomeViewModel>();
+        services.AddTransient<SearchIndexViewModel>();
         services.AddSingleton<MainViewModel>();
 
         // Windows

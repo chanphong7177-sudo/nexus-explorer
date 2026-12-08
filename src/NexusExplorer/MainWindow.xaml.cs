@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -20,6 +21,7 @@ public sealed partial class MainWindow : Window
     private readonly IAppLogger _log;
     private FileBrowserViewModel? _contextTab;
     private bool _syncingSearch;
+    private IReadOnlyList<SearchHistoryEntry> _recentSearches = [];
 
     public MainWindow(MainViewModel viewModel, IThemeService theme, IShortcutService shortcuts, ISettingsService settings, IAppLogger log)
     {
@@ -64,6 +66,8 @@ public sealed partial class MainWindow : Window
             }
         };
         ViewModel.ShortcutsRequested += async (_, _) => await ShowShortcutsAsync();
+        ViewModel.SearchIndexSettingsRequested += async (_, _) => await ShowSearchIndexSettingsAsync();
+        ViewModel.SaveSearchRequested += async (_, _) => await SaveActiveSearchAsync();
         ViewModel.ActivePaneChanged += (_, _) =>
         {
             SyncSearchBox();
@@ -246,14 +250,125 @@ public sealed partial class MainWindow : Window
         if (!_syncingSearch && args.Reason == AutoSuggestionBoxTextChangeReason.UserInput && ViewModel.ActivePane is { } tab)
         {
             tab.SearchText = sender.Text;
+            UpdateSearchSuggestions();
         }
+    }
+
+    private async void SearchBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        // Load recent searches when the box is entered, so suggestions never wait on the database while typing.
+        try
+        {
+            _recentSearches = _settings.Current.KeepSearchHistory
+                ? await ViewModel.SearchHistory.GetHistoryAsync(40)
+                : [];
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("Recent searches could not be loaded.", ex);
+            _recentSearches = [];
+        }
+
+        if (SearchBox.FocusState != FocusState.Unfocused)
+        {
+            UpdateSearchSuggestions();
+        }
+    }
+
+    private void UpdateSearchSuggestions()
+    {
+        var suggestions = SearchSuggestions.Build(SearchBox.Text, _recentSearches, ViewModel.SearchHistory.SavedSnapshot);
+        SearchBox.ItemsSource = suggestions;
+        SearchBox.IsSuggestionListOpen = suggestions.Count > 0;
+    }
+
+    private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        // Highlighting an entry puts its text in the box (via ToString); nothing runs until Enter or a click.
     }
 
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        if (ViewModel.ActivePane is { } pane && !string.IsNullOrWhiteSpace(args.QueryText))
+        if (ViewModel.ActivePane is not { } pane)
         {
+            return;
+        }
+
+        switch (args.ChosenSuggestion)
+        {
+            case SearchSuggestion { Kind: SearchSuggestionKind.Filter } filter:
+                // A filter keyword only completes the text; keep typing its value.
+                _syncingSearch = true;
+                sender.Text = filter.Query;
+                _syncingSearch = false;
+                pane.SearchText = filter.Query;
+                if (FindDescendant<TextBox>(sender) is { } box)
+                {
+                    box.Select(box.Text.Length, 0);
+                }
+
+                return;
+
+            case SearchSuggestion { Scope: { } scope } recent:
+                sender.IsSuggestionListOpen = false;
+                pane.OpenSearch(recent.Query, scope);
+                return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(args.QueryText))
+        {
+            sender.IsSuggestionListOpen = false;
             pane.SearchHere(args.QueryText);
+        }
+    }
+
+    private void SearchIndexSettings_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsButton.Flyout?.Hide();
+        ViewModel.OpenSearchIndexSettings();
+    }
+
+    private async Task ShowSearchIndexSettingsAsync()
+    {
+        if (RootGrid.XamlRoot is null || VisualTreeHelperOpenPopups())
+        {
+            return;
+        }
+
+        var panel = new SearchIndexPanel(App.Current.Services.GetRequiredService<SearchIndexViewModel>());
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootGrid.XamlRoot,
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
+            RequestedTheme = RootGrid.ActualTheme,
+            Title = "Search index",
+            Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 640 },
+            CloseButtonText = "Close",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        dialog.Resources["ContentDialogMaxWidth"] = 720.0;
+
+        try
+        {
+            await dialog.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("Search index settings could not be shown.", ex);
+        }
+    }
+
+    private async Task SaveActiveSearchAsync()
+    {
+        if (RootGrid.XamlRoot is null || ViewModel.ActivePane is not { IsSearchPage: true } pane || VisualTreeHelperOpenPopups())
+        {
+            return;
+        }
+
+        var name = await Dialogs.PromptTextAsync(RootGrid.XamlRoot, "Save search", "Name", pane.CurrentLocation.Query ?? string.Empty, "Save");
+        if (name is not null)
+        {
+            await pane.SaveSearchAsync(name);
         }
     }
 

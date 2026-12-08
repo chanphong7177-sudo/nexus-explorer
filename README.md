@@ -171,12 +171,47 @@ preview pane on the right, thumbnails in grid view, and dual panes in one tab.
   | `ext:` / `type:` | `ext:pdf`, `ext:jpg,png` |
   | `kind:` | `kind:image`, `video`, `audio`, `document`, `spreadsheet`, `presentation`, `pdf`, `archive`, `code`, `text`, `app`, `folder`, `file` |
   | `size:` | `size:>10mb`, `size:<100kb`, `size:1mb..5mb`, `size:empty` |
-  | `modified:` / `date:` | `modified:today`, `yesterday`, `week`, `month`, `year`, `modified:>2026-01-01`, `modified:2026-03-01..2026-03-31` |
-  | `content:` | `content:"TODO"` (text and code files up to 4 MB; not Office or PDF) |
+  | `modified:` / `date:` | `modified:today`, `yesterday`, `thisweek`, `lastweek`, `thismonth`, `lastmonth`, `thisyear`, `lastyear`, `week` (past 7 days), `month`, `year`, `modified:>2026-01-01`, `modified:2026-03-01..2026-03-31` |
+  | `created:` | same values as `modified:` |
+  | `content:` | `content:"quarterly report"`: text inside TXT/code/RTF, PDF, Word, Excel, PowerPoint and OpenDocument files (0.9.0) |
+  | `in:` / `folder:` | `in:reports` (a parent folder name or path part) |
+  | `drive:` | `drive:D` |
+  | `hidden:` | `hidden:yes` (hidden items only), `hidden:no` |
+  | `attr:` | `attr:readonly`, `attr:compressed,-archive` |
+  | bare size | `>500MB`, `<10kb` |
+
+  Plain words work too (0.9.0): `PDFs this month`, `videos larger than 1GB`, `photos created last
+  year`. They need a type word plus a date or size, so a name search such as `photos` is never
+  reinterpreted; the page says how the words were read ("Showing PDFs modified this month").
 
   A filter that can't be read is shown as a warning under the title instead of being ignored
   silently. Hidden and system folders are skipped unless *Show hidden items* is on; junctions are
   never followed; OneDrive online-only files are matched by name but never downloaded.
+
+## Search intelligence (0.9.0)
+
+- **Filter chips** on every search page: location, type, size, modified, created, *Contains text*,
+  hidden items. Each chip rewrites the query text, so the search box, history and saved searches
+  always show exactly what ran. *Clear filters* keeps only the words.
+- **Where to search.** The location chip lists the folders searched; add another folder, search a
+  whole drive, one indexed location, or everything indexed. From Home (no folder on screen) Enter
+  searches every indexed location.
+- **Local search index** (Settings → *Search index and history*, or Command Center → *Manage
+  search index*). Opt-in: only the folders and drives you add are indexed; Windows and program
+  folders are refused. Indexing runs on one low-priority background thread, starts 15 s after
+  launch, picks up changes through file system notifications plus a rescan, and can be paused,
+  rebuilt per location or as a whole. Each location shows its state, item count and how many
+  documents had their text read. Text extraction has size limits (text 32 MB, PDF/Office 200 MB,
+  3,000 PDF pages, 2 million characters) and skips password-protected and online-only files.
+  Unplugged drives keep their entries and come back when reconnected. The index is
+  `%LocalAppData%\NexusExplorer\index.db`, separate from your settings, so deleting it only costs a
+  re-index. Searches in indexed locations answer from the index; other folders are walked live,
+  and the page says which (*From the index*, *Live scan*, *Index + live scan*). A content search in
+  a location whose documents are still being read says how many are left.
+- **History and saved searches.** The search box suggests saved searches, recent searches (last
+  100, can be turned off and cleared) and filter keywords as you type. *Save search* keeps the
+  words, filters and location; saved searches also appear in the Command Center.
+- Nothing is uploaded and no AI service is used; everything works offline.
 - **Find duplicates** (right-click a folder, or empty space, then *Find duplicates*). Files are
   compared by content in three passes: same size, then a hash of the first and last 64 KB, then a
   full SHA-256 for big files that still match. Most files are ruled out without being read. Groups
