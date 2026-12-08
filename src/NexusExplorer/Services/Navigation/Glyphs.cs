@@ -21,4 +21,5 @@ public static class Glyphs
     public const string Search = "";
     public const string Duplicates = "";
     public const string Storage = "";
+    public const string Cleanup = "";
 }

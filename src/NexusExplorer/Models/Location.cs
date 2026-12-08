@@ -23,6 +23,8 @@ public enum LocationKind
     Duplicates,
     /// <summary>Storage analyzer (folder sizes) for the folder in <see cref="Location.Path"/>.</summary>
     Storage,
+    /// <summary>Cleanup suggestions (unused, large old, junk, empty folders) for the folder in <see cref="Location.Path"/>.</summary>
+    Cleanup,
 }
 
 /// <summary>
@@ -38,16 +40,17 @@ public sealed record Location(string Key, LocationKind Kind, string Title, strin
     public const string SearchPrefix = "nexus:search?";
     public const string DuplicatesPrefix = "nexus:duplicates?";
     public const string StoragePrefix = "nexus:storage?";
+    public const string CleanupPrefix = "nexus:cleanup?";
 
     /// <summary>
     /// True for app pages that are not themselves a folder: Home, This PC, Recent, Favorites, and the
-    /// tool pages (search, duplicates, storage), whose <see cref="Path"/> is the folder they work on.
+    /// tool pages (search, duplicates, storage, cleanup), whose <see cref="Path"/> is the folder they work on.
     /// </summary>
     public bool IsVirtual => Kind is LocationKind.Home or LocationKind.ThisPC or LocationKind.Recent or LocationKind.Favorites
-        or LocationKind.Search or LocationKind.Duplicates or LocationKind.Storage;
+        or LocationKind.Search or LocationKind.Duplicates or LocationKind.Storage or LocationKind.Cleanup;
 
-    /// <summary>Search, duplicates or storage page: a tool scoped to the folder in <see cref="Path"/>.</summary>
-    public bool IsToolPage => Kind is LocationKind.Search or LocationKind.Duplicates or LocationKind.Storage;
+    /// <summary>Search, duplicates, storage or cleanup page: a tool scoped to the folder in <see cref="Path"/>.</summary>
+    public bool IsToolPage => Kind is LocationKind.Search or LocationKind.Duplicates or LocationKind.Storage or LocationKind.Cleanup;
 
     /// <summary>The search text of a <see cref="LocationKind.Search"/> location, otherwise null.</summary>
     public string? Query { get; init; }

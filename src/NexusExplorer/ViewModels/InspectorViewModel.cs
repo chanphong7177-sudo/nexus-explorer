@@ -338,6 +338,7 @@ public sealed partial class InspectorViewModel : ObservableObject
             LocationKind.Search => "Search results",
             LocationKind.Duplicates => "Duplicate finder",
             LocationKind.Storage => "Storage analyzer",
+            LocationKind.Cleanup => "Cleanup suggestions",
             _ => "File folder",
         };
         Glyph = location.Glyph;
@@ -351,7 +352,7 @@ public sealed partial class InspectorViewModel : ObservableObject
             Add("Search for", location.Query);
             Add("Results", items.Count.ToString("N0"));
         }
-        else if (location.Kind is not (LocationKind.Home or LocationKind.Duplicates or LocationKind.Storage))
+        else if (location.Kind is not (LocationKind.Home or LocationKind.Duplicates or LocationKind.Storage or LocationKind.Cleanup))
         {
             Add("Items", items.Count.ToString("N0"));
             if (!location.IsVirtual)

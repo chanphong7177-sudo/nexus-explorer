@@ -82,6 +82,7 @@ public partial class App : Application
         services.AddSingleton<ISearchService, SearchService>();
         services.AddSingleton<IDuplicateFinder, DuplicateFinder>();
         services.AddSingleton<IStorageAnalyzer, StorageAnalyzer>();
+        services.AddSingleton<ICleanupScanner, CleanupScanner>();
 
         // Data
         services.AddSingleton<IMetadataStore, SqliteMetadataStore>();

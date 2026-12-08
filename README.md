@@ -198,6 +198,36 @@ preview pane on the right, thumbnails in grid view, and dual panes in one tab.
   - Swaps and chains (`a→b`, `b→c`) work: items are moved to temporary names first. If any rename
     fails, everything already renamed is moved back.
 
+## Clean up old files (0.8)
+
+Right-click a folder or a drive (or empty space) and pick *Clean up old files*. The page lists four
+kinds of suggestions, each with a count and size you can click to filter:
+
+- **Junk files**: `.tmp` files, unfinished downloads (`.crdownload`, `.part`…), crash dumps,
+  Office `~$` owner files, `Thumbs.db`, macOS `.DS_Store`. Junk younger than a day is left alone.
+  The *Temp folder* button opens the same page for `%TEMP%`, where every file older than a day
+  counts as junk.
+- **Large and old** and **Not used in a long time**: files whose *last used* date is older than the
+  chosen time (3 months to 5 years, default 1 year). Large means at least 100 MB (adjustable).
+- **Empty folders**: folders with no files anywhere inside. Only the topmost one is listed. A folder
+  holding a hidden file is not empty.
+
+*Last used* is the newest of the modified and created dates, plus the last-opened (NTFS last
+access) date when Windows records it and *Count opened date* is on. Windows often does not record
+opened dates (the `NtfsDisableLastAccessUpdate` setting); the page reads that setting and says
+which dates it used, because a file you only open and read can otherwise look unused.
+
+What it never suggests: Windows, Program Files, ProgramData and AppData (on any drive), folders
+that contain DLLs (installed apps and games), dot folders such as `.git`, `node_modules`, system
+files, hidden files (unless *Show hidden items* is on), junctions, OneDrive online-only files, and
+known folders such as Documents.
+
+Removal: check items (or *Select → Everything in this list*) and press *Recycle*. Everything goes to
+the Recycle Bin after a confirmation; nothing is deleted permanently. Each item is checked again
+first, and a file that changed since the scan (or an "empty" folder that now holds files) is left
+alone. On removable and network drives, which have no Recycle Bin, the page only lists suggestions.
+Each kind lists at most its 10,000 largest items; the totals count everything.
+
 ## Packaging and installer (Milestone 6)
 
 ```powershell

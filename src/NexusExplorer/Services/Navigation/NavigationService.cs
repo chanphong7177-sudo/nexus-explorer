@@ -32,6 +32,9 @@ public interface INavigationService
     /// <summary>Storage analyzer page for <paramref name="folder"/>.</summary>
     Location Storage(string folder);
 
+    /// <summary>Cleanup page (old, unused and junk files) for <paramref name="folder"/>.</summary>
+    Location Cleanup(string folder);
+
     /// <summary>Returns the library that contains <paramref name="path"/>, if any.</summary>
     (Location Library, KnownFolderId Id)? FindLibraryAncestor(string path);
 
@@ -133,6 +136,7 @@ public sealed class NavigationService : INavigationService
             var k when k.StartsWith(Location.SearchPrefix, StringComparison.Ordinal) => ResolveTool(key, LocationKind.Search),
             var k when k.StartsWith(Location.DuplicatesPrefix, StringComparison.Ordinal) => ResolveTool(key, LocationKind.Duplicates),
             var k when k.StartsWith(Location.StoragePrefix, StringComparison.Ordinal) => ResolveTool(key, LocationKind.Storage),
+            var k when k.StartsWith(Location.CleanupPrefix, StringComparison.Ordinal) => ResolveTool(key, LocationKind.Cleanup),
             _ when System.IO.Path.IsPathFullyQualified(key) => FromPath(key),
             _ => null,
         };
@@ -169,6 +173,12 @@ public sealed class NavigationService : INavigationService
         return new Location($"{Location.StoragePrefix}in={Uri.EscapeDataString(scope.Path!)}", LocationKind.Storage, $"Storage of {scope.Title}", Glyphs.Storage, scope.Path);
     }
 
+    public Location Cleanup(string folder)
+    {
+        var scope = FromPath(folder);
+        return new Location($"{Location.CleanupPrefix}in={Uri.EscapeDataString(scope.Path!)}", LocationKind.Cleanup, $"Clean up {scope.Title}", Glyphs.Cleanup, scope.Path);
+    }
+
     private Location? ResolveTool(string key, LocationKind kind)
     {
         var query = key[(key.IndexOf('?') + 1)..];
@@ -199,6 +209,7 @@ public sealed class NavigationService : INavigationService
             LocationKind.Search when !string.IsNullOrWhiteSpace(text) => Search(folder, text),
             LocationKind.Duplicates => Duplicates(folder),
             LocationKind.Storage => Storage(folder),
+            LocationKind.Cleanup => Cleanup(folder),
             _ => null,
         };
     }

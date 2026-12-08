@@ -52,6 +52,18 @@ public static class Format
         };
     }
 
+    /// <summary>Rough length of time for "not used for …": "3 years", "14 months", "45 days".</summary>
+    public static string Age(TimeSpan span)
+    {
+        var days = (int)Math.Max(0, span.TotalDays);
+        return days switch
+        {
+            >= 730 => Count(days / 365, "year"),
+            >= 60 => Count(days / 30, "month"),
+            _ => Count(days, "day"),
+        };
+    }
+
     public static string Count(int count, string singular, string? plural = null) =>
         $"{count:N0} {(count == 1 ? singular : plural ?? singular + "s")}";
 }

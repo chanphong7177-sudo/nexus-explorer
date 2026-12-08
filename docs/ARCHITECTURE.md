@@ -138,6 +138,15 @@ history, breadcrumbs and session restore for free.
 - View models: `DuplicatesViewModel`, `StorageViewModel` (owned by the pane's
   `FileBrowserViewModel` while the page is open, cancelled when it navigates away).
   `FileBrowserView` shows the item list, the duplicates panel or the storage panel by page kind.
+- Cleanup page (0.8): `Location` kind `Cleanup`, key `nexus:cleanup?in=<folder>`.
+  `Services/Search/CleanupScanner` walks the folder once (single thread, post-order so empty
+  folders are known bottom-up), classifies each file as junk, large-and-old or unused (first match
+  wins), and keeps the 10,000 largest per kind in a min-heap while counting everything. It reads
+  `NtfsDisableLastAccessUpdate` once to decide whether last-access times can be trusted.
+  `CleanupViewModel` owns the options (saved in `settings.json`: `cleanupUnusedDays`,
+  `cleanupLargeFileMegabytes`, `cleanupUseLastAccess`), the filter tiles and removal, which re-checks
+  each item (unchanged size and modified time, folder still empty) and sends it to the Recycle Bin
+  through `IFileOperationService`.
 
 ## Packaging (Milestone 6)
 

@@ -459,6 +459,8 @@ public sealed partial class FileBrowserView : UserControl
 
     private void Menu_AnalyzeStorage(object sender, RoutedEventArgs e) => Browser?.OpenTool(LocationKind.Storage, _contextItem);
 
+    private void Menu_Cleanup(object sender, RoutedEventArgs e) => Browser?.OpenTool(LocationKind.Cleanup, _contextItem);
+
     private void Menu_OpenLocation(object sender, RoutedEventArgs e)
     {
         if (_contextItem is { } item && Browser is { } browser)
@@ -470,6 +472,8 @@ public sealed partial class FileBrowserView : UserControl
     private void Bg_FindDuplicates(object sender, RoutedEventArgs e) => Browser?.OpenTool(LocationKind.Duplicates);
 
     private void Bg_AnalyzeStorage(object sender, RoutedEventArgs e) => Browser?.OpenTool(LocationKind.Storage);
+
+    private void Bg_Cleanup(object sender, RoutedEventArgs e) => Browser?.OpenTool(LocationKind.Cleanup);
     private void Menu_Delete(object sender, RoutedEventArgs e) => _ = DeleteSelectionAsync(permanent: false);
     private void Menu_DeletePermanently(object sender, RoutedEventArgs e) => _ = DeleteSelectionAsync(permanent: true);
     private void Bg_Paste(object sender, RoutedEventArgs e) => _ = Browser?.PasteAsync();
@@ -542,6 +546,7 @@ public sealed partial class FileBrowserView : UserControl
         var folderTool = target_ is { Path: not null } && !_contextItem.IsSample;
         FindDuplicatesMenuItem.Visibility = folderTool ? Visibility.Visible : Visibility.Collapsed;
         AnalyzeStorageMenuItem.Visibility = folderTool ? Visibility.Visible : Visibility.Collapsed;
+        CleanupMenuItem.Visibility = folderTool ? Visibility.Visible : Visibility.Collapsed;
         OpenLocationMenuItem.Visibility = _contextItem.Model.ContainingFolder is not null ? Visibility.Visible : Visibility.Collapsed;
 
         CopyPathMenuItem.IsEnabled = !_contextItem.IsSample;
@@ -632,6 +637,7 @@ public sealed partial class FileBrowserView : UserControl
         BgToolsSeparator.Visibility = hasFolder ? Visibility.Visible : Visibility.Collapsed;
         BgFindDuplicatesItem.Visibility = hasFolder ? Visibility.Visible : Visibility.Collapsed;
         BgAnalyzeStorageItem.Visibility = hasFolder ? Visibility.Visible : Visibility.Collapsed;
+        BgCleanupItem.Visibility = hasFolder ? Visibility.Visible : Visibility.Collapsed;
         SortNameItem.IsChecked = Browser.SortField == SortField.Name;
         SortDateItem.IsChecked = Browser.SortField == SortField.DateModified;
         SortTypeItem.IsChecked = Browser.SortField == SortField.Type;
@@ -717,6 +723,56 @@ public sealed partial class FileBrowserView : UserControl
         if ((sender as FrameworkElement)?.Tag is string path && Browser is { } browser)
         {
             _ = browser.RevealPathAsync(path);
+        }
+    }
+
+    private async void RecycleCleanup_Click(object sender, RoutedEventArgs e)
+    {
+        if (Browser?.Cleanup is not { } cleanup || !cleanup.HasChecked || cleanup.IsDeleting)
+        {
+            return;
+        }
+
+        var items = cleanup.CheckedItems;
+        var folders = items.Count(i => i.Item.IsFolder);
+        var files = items.Count - folders;
+        var what = (files, folders) switch
+        {
+            (> 0, > 0) => $"{Format.Count(files, "file")} and {Format.Count(folders, "empty folder")}",
+            (> 0, _) => Format.Count(files, "file"),
+            _ => Format.Count(folders, "empty folder"),
+        };
+
+        var confirmed = await Dialogs.ConfirmAsync(
+            XamlRoot,
+            "Move to the Recycle Bin?",
+            $"{what} ({Format.Bytes(items.Sum(i => i.Item.Bytes))}) will go to the Recycle Bin. Nothing is deleted permanently: you can restore them from the Recycle Bin. "
+                + "Anything that changed since the scan is left alone. If an item is too big for the Recycle Bin, Windows asks before deleting it for good; choose No to keep it.",
+            "Move to Recycle Bin");
+        if (confirmed)
+        {
+            await cleanup.RecycleCheckedAsync();
+        }
+    }
+
+    private void CleanupTemp_Click(object sender, RoutedEventArgs e) => Browser?.OpenTempCleanup();
+
+    private void CleanupDuplicates_Click(object sender, RoutedEventArgs e) => Browser?.OpenTool(LocationKind.Duplicates);
+
+    private void CleanupRescan_Click(object sender, RoutedEventArgs e)
+    {
+        if (Browser?.Cleanup is { } cleanup)
+        {
+            _ = cleanup.ScanAsync();
+        }
+    }
+
+    private void CleanupItems_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is CleanupItemViewModel item)
+        {
+            Browser?.OpenCleanupItem(item.FullPath);
+            e.Handled = true;
         }
     }
 

@@ -60,6 +60,9 @@
       <MenuFlyoutItem x:Name="AnalyzeStorageMenuItem" Text="Analyze storage" Click="Menu_AnalyzeStorage">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEB05;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="CleanupMenuItem" Text="Clean up old files" Click="Menu_Cleanup">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEA99;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
       <MenuFlyoutItem x:Name="CopyPathMenuItem" Text="Copy path" Click="Menu_CopyPath">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71B;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
@@ -102,6 +105,9 @@
       </MenuFlyoutItem>
       <MenuFlyoutItem x:Name="BgAnalyzeStorageItem" Text="Analyze storage" Click="Bg_AnalyzeStorage">
         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEB05;" /></MenuFlyoutItem.Icon>
+      </MenuFlyoutItem>
+      <MenuFlyoutItem x:Name="BgCleanupItem" Text="Clean up old files here" Click="Bg_Cleanup">
+        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEA99;" /></MenuFlyoutItem.Icon>
       </MenuFlyoutItem>
       <MenuFlyoutSeparator x:Name="BgCreateSeparator" />
       <MenuFlyoutItem x:Name="BgNewFolderItem" KeyboardAcceleratorTextOverride="Ctrl+Shift+N" Text="New folder" Click="Bg_NewFolder">
@@ -524,6 +530,207 @@
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>
+      </Grid>
+
+      <!-- ================= Cleanup (unused, large old, junk, empty folders) ================= -->
+      <Grid
+        x:Name="CleanupHost"
+        Grid.Row="2"
+        Grid.RowSpan="2"
+        RowSpacing="8"
+        Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsCleanupPage), Mode=OneWay, FallbackValue=Collapsed}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Summary, progress, how dates were judged, warnings -->
+        <StackPanel Padding="20,0" Spacing="4">
+          <TextBlock Style="{StaticResource NexusTitleTextStyle}" Text="{x:Bind Browser.Cleanup.TotalText, Mode=OneWay, FallbackValue=''}" />
+          <TextBlock Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind Browser.Cleanup.StatusText, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" />
+          <ProgressBar IsIndeterminate="True" Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.Cleanup.IsScanning), Mode=OneWay, FallbackValue=Collapsed}" />
+          <TextBlock MaxWidth="900" HorizontalAlignment="Left" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind Browser.Cleanup.DatesNoteText, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" />
+          <InfoBar
+            Margin="0,4,0,0"
+            IsClosable="False"
+            IsOpen="{x:Bind Browser.Cleanup.HasWarning, Mode=OneWay, FallbackValue=False}"
+            Message="{x:Bind Browser.Cleanup.WarningText, Mode=OneWay, FallbackValue=''}"
+            Severity="Warning" />
+        </StackPanel>
+
+        <!-- Options -->
+        <Grid Grid.Row="1" Padding="20,0" ColumnSpacing="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <ComboBox
+            MinWidth="140"
+            Header="Not used for"
+            ItemsSource="{x:Bind vm:CleanupViewModel.AgeChoices}"
+            SelectedIndex="{x:Bind Browser.Cleanup.AgeIndex, Mode=TwoWay, FallbackValue=2}"
+            ToolTipService.ToolTip="Files whose last-used date is older than this are suggested" />
+          <ComboBox
+            Grid.Column="1"
+            MinWidth="140"
+            Header="Large file from"
+            ItemsSource="{x:Bind vm:CleanupViewModel.SizeChoices}"
+            SelectedIndex="{x:Bind Browser.Cleanup.SizeIndex, Mode=TwoWay, FallbackValue=1}"
+            ToolTipService.ToolTip="Unused files at least this big are listed under “Large and old”" />
+          <CheckBox
+            Grid.Column="2"
+            VerticalAlignment="Bottom"
+            Content="Count opened date"
+            IsChecked="{x:Bind Browser.Cleanup.UseLastAccess, Mode=TwoWay, FallbackValue=False}"
+            IsEnabled="{x:Bind Browser.Cleanup.CanUseLastAccess, Mode=OneWay, FallbackValue=False}"
+            ToolTipService.ToolTip="Treat a file as used when it was last opened, not only when it was changed. Greyed out when Windows doesn’t record opened dates." />
+          <StackPanel Grid.Column="4" VerticalAlignment="Bottom" Orientation="Horizontal" Spacing="6">
+            <Button Click="CleanupTemp_Click" ToolTipService.ToolTip="Look for leftovers in your temp folder (%TEMP%)">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="14" Glyph="&#xEA99;" />
+                <TextBlock Text="Temp folder" />
+              </StackPanel>
+            </Button>
+            <Button Click="CleanupDuplicates_Click" ToolTipService.ToolTip="Find files with identical content in this folder">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="14" Glyph="&#xE8C8;" />
+                <TextBlock Text="Duplicates" />
+              </StackPanel>
+            </Button>
+            <Button Click="CleanupRescan_Click" ToolTipService.ToolTip="Scan again">
+              <FontIcon FontSize="14" Glyph="&#xE72C;" />
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <!-- Kind filter tiles -->
+        <ItemsControl Grid.Row="2" Padding="20,0" ItemsSource="{x:Bind Browser.Cleanup.Kinds, Mode=OneWay}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <VariableSizedWrapGrid ItemWidth="176" Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CleanupKindViewModel">
+              <ToggleButton
+                Margin="0,0,8,8"
+                Padding="10,8"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left"
+                AutomationProperties.Name="{x:Bind Title}"
+                Command="{x:Bind SelectCommand}"
+                IsChecked="{x:Bind IsSelected, Mode=TwoWay}">
+                <Grid ColumnSpacing="8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <FontIcon VerticalAlignment="Top" FontSize="14" Glyph="{x:Bind Glyph}" />
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Style="{StaticResource NexusBodyStrongTextStyle}" Text="{x:Bind CountText, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind SizeText, Mode=OneWay}" />
+                  </StackPanel>
+                </Grid>
+              </ToggleButton>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Selection bar -->
+        <Grid Grid.Row="3" Padding="16,0,20,0" ColumnSpacing="6" Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.Cleanup.HasItems), Mode=OneWay, FallbackValue=Collapsed}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <DropDownButton Content="Select" ToolTipService.ToolTip="Check items to move to the Recycle Bin">
+            <DropDownButton.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                <MenuFlyoutItem Command="{x:Bind Browser.Cleanup.CheckShownCommand, Mode=OneWay}" Text="Everything in this list" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Command="{x:Bind Browser.Cleanup.ClearChecksCommand, Mode=OneWay}" Text="Clear selection" />
+              </MenuFlyout>
+            </DropDownButton.Flyout>
+          </DropDownButton>
+          <TextBlock Grid.Column="1" Margin="6,0" VerticalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind Browser.Cleanup.SelectionText, Mode=OneWay, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+          <CheckBox Grid.Column="2" MinWidth="0" Content="Oldest first" IsChecked="{x:Bind Browser.Cleanup.SortOldestFirst, Mode=TwoWay, FallbackValue=False}" ToolTipService.ToolTip="Sort by last-used date instead of size" />
+          <Button
+            Grid.Column="3"
+            Click="RecycleCleanup_Click"
+            IsEnabled="{x:Bind Browser.Cleanup.HasChecked, Mode=OneWay, FallbackValue=False}"
+            Style="{StaticResource AccentButtonStyle}"
+            ToolTipService.ToolTip="Checked items go to the Recycle Bin; nothing is deleted permanently">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <FontIcon FontSize="14" Glyph="&#xE74D;" />
+              <TextBlock Text="Recycle" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <ListView
+          x:Name="CleanupItems"
+          Grid.Row="4"
+          Padding="12,0,12,12"
+          DoubleTapped="CleanupItems_DoubleTapped"
+          ItemContainerStyle="{StaticResource NexusRowItemStyle}"
+          ItemsSource="{x:Bind Browser.Cleanup.Items, Mode=OneWay}"
+          SelectionMode="Single">
+          <ListView.ItemTemplate>
+            <DataTemplate x:DataType="vm:CleanupItemViewModel">
+              <Grid Height="48" Padding="4,0" ColumnSpacing="10" ToolTipService.ToolTip="{x:Bind FullPath}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="2*" MinWidth="160" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="90" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <CheckBox MinWidth="0" AutomationProperties.Name="{x:Bind FullPath}" IsChecked="{x:Bind IsChecked, Mode=TwoWay}" />
+                <FontIcon Grid.Column="1" FontSize="16" Foreground="{x:Bind AccentBrush}" Glyph="{x:Bind Glyph}" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock Style="{StaticResource NexusBodyTextStyle}" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind FolderText}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                  <TextBlock Style="{StaticResource NexusCaptionTextStyle}" Text="{x:Bind Reason}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind DateText}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource NexusBodyStrongTextStyle}" Text="{x:Bind SizeText}" TextAlignment="Right" />
+                <Button Grid.Column="5" Click="RevealPath_Click" Style="{StaticResource NexusIconButtonStyle}" Tag="{x:Bind FullPath}" ToolTipService.ToolTip="Show in Windows Explorer">
+                  <FontIcon FontSize="12" Glyph="&#xE838;" />
+                </Button>
+              </Grid>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+
+        <StackPanel
+          Grid.Row="4"
+          HorizontalAlignment="Center"
+          VerticalAlignment="Center"
+          Spacing="8"
+          Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.Cleanup.ShowNothingFound), Mode=OneWay, FallbackValue=Collapsed}">
+          <FontIcon FontSize="36" Foreground="{ThemeResource NexusLiveBrush}" Glyph="&#xE73E;" />
+          <TextBlock HorizontalAlignment="Center" Style="{StaticResource NexusSubtitleTextStyle}" Text="Nothing to clean up" />
+          <TextBlock MaxWidth="380" HorizontalAlignment="Center" Style="{StaticResource NexusCaptionTextStyle}" Text="No old files, junk or empty folders with these settings. Try a shorter “Not used for” time." TextAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <TextBlock
+          Grid.Row="4"
+          HorizontalAlignment="Center"
+          VerticalAlignment="Center"
+          Style="{StaticResource NexusCaptionTextStyle}"
+          Text="Nothing of this kind. Pick another tile above."
+          Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.Cleanup.ShowNothingInFilter), Mode=OneWay, FallbackValue=Collapsed}" />
       </Grid>
 
       <Grid x:Name="ItemsHost" Grid.Row="3" Visibility="{x:Bind helpers:XamlHelpers.Show(Browser.IsItemsPage), Mode=OneWay, FallbackValue=Collapsed}">

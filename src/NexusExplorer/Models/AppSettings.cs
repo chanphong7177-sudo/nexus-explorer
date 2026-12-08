@@ -30,6 +30,16 @@ public sealed class AppSettings
     /// <summary>Start media previews automatically when a video or song is selected.</summary>
     public bool AutoPlayMediaPreview { get; set; }
 
+    // Cleanup page
+    /// <summary>Files not used for this many days are suggested for cleanup.</summary>
+    public int CleanupUnusedDays { get; set; } = 365;
+
+    /// <summary>Unused files at or above this size (MB) are listed as "Large and old".</summary>
+    public int CleanupLargeFileMegabytes { get; set; } = 100;
+
+    /// <summary>Count the "last opened" (NTFS last access) date as use, when Windows records it.</summary>
+    public bool CleanupUseLastAccess { get; set; } = true;
+
     // Updates
     /// <summary>Download new versions from GitHub Releases and install them silently when NEXUS closes.</summary>
     public bool AutoUpdate { get; set; } = true;

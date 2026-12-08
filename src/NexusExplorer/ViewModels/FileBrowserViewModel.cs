@@ -20,6 +20,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     private readonly ISearchService _search;
     private readonly IDuplicateFinder _duplicateFinder;
     private readonly IStorageAnalyzer _storageAnalyzer;
+    private readonly ICleanupScanner _cleanupScanner;
     private readonly NavigationHistory _history = new();
 
     private List<FileItemViewModel> _allItems = [];
@@ -47,12 +48,14 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         ISearchService search,
         IDuplicateFinder duplicateFinder,
         IStorageAnalyzer storageAnalyzer,
+        ICleanupScanner cleanupScanner,
         IAppLogger log)
     {
         _settings = settings;
         _search = search;
         _duplicateFinder = duplicateFinder;
         _storageAnalyzer = storageAnalyzer;
+        _cleanupScanner = cleanupScanner;
         _operations = operations;
         _clipboard = clipboard;
         _fileSystem = fileSystem;
@@ -95,7 +98,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(Glyph), nameof(LocationPath), nameof(IsHome), nameof(IsBrowsing), nameof(IsLivePage), nameof(DateColumnHeader),
-        nameof(IsSearchPage), nameof(IsDuplicatesPage), nameof(IsStoragePage), nameof(IsItemsPage))]
+        nameof(IsSearchPage), nameof(IsDuplicatesPage), nameof(IsStoragePage), nameof(IsCleanupPage), nameof(IsItemsPage))]
     public partial Location CurrentLocation { get; set; }
 
     [ObservableProperty]
@@ -144,9 +147,10 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     public bool IsSearchPage => CurrentLocation.Kind == LocationKind.Search;
     public bool IsDuplicatesPage => CurrentLocation.Kind == LocationKind.Duplicates;
     public bool IsStoragePage => CurrentLocation.Kind == LocationKind.Storage;
+    public bool IsCleanupPage => CurrentLocation.Kind == LocationKind.Cleanup;
 
     /// <summary>True when the page shows the normal item list (folders, This PC, search results...).</summary>
-    public bool IsItemsPage => !IsHome && !IsDuplicatesPage && !IsStoragePage;
+    public bool IsItemsPage => !IsHome && !IsDuplicatesPage && !IsStoragePage && !IsCleanupPage;
 
     /// <summary>True while a recursive search is still walking folders.</summary>
     [ObservableProperty]
@@ -167,6 +171,10 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
     /// <summary>State of the storage analyzer page; created when that page is opened.</summary>
     [ObservableProperty]
     public partial StorageViewModel? Storage { get; set; }
+
+    /// <summary>State of the cleanup page; created when that page is opened.</summary>
+    [ObservableProperty]
+    public partial CleanupViewModel? Cleanup { get; set; }
     public bool IsFiltering => !string.IsNullOrWhiteSpace(SearchText);
 
     public bool IsGridView => ViewMode == ViewMode.Grid;
@@ -395,8 +403,10 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         {
             Duplicates?.Cancel();
             Storage?.Cancel();
+            Cleanup?.Cancel();
             Duplicates = null;
             Storage = null;
+            Cleanup = null;
         }
 
         try
@@ -433,6 +443,11 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
                     items = [];
                     Storage ??= new StorageViewModel(location.Path!, _storageAnalyzer, _settings);
                     _ = Storage.ScanAsync();
+                    break;
+                case LocationKind.Cleanup:
+                    items = [];
+                    Cleanup ??= new CleanupViewModel(location.Path!, _cleanupScanner, _operations, _notifications, _settings, _log);
+                    _ = Cleanup.ScanAsync();
                     break;
                 default:
                     var listing = await _fileSystem.GetFolderContentsAsync(location, token);
@@ -592,7 +607,7 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
         _ = NavigateAsync(_navigation.Search(scope.Path, text.Trim()));
     }
 
-    /// <summary>Opens the duplicate finder or storage analyzer for the folder on screen (or <paramref name="folder"/>).</summary>
+    /// <summary>Opens the duplicate finder, storage analyzer or cleanup page for the folder on screen (or <paramref name="folder"/>).</summary>
     public void OpenTool(LocationKind kind, FileItemViewModel? folder = null)
     {
         var scope = folder?.Model.Target ?? (CurrentLocation.IsToolPage && CurrentLocation.Path is { } toolPath ? _navigation.FromPath(toolPath) : CurrentLocation);
@@ -602,7 +617,25 @@ public sealed partial class FileBrowserViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _ = NavigateAsync(kind == LocationKind.Duplicates ? _navigation.Duplicates(scope.Path) : _navigation.Storage(scope.Path));
+        _ = NavigateAsync(kind switch
+        {
+            LocationKind.Duplicates => _navigation.Duplicates(scope.Path),
+            LocationKind.Cleanup => _navigation.Cleanup(scope.Path),
+            _ => _navigation.Storage(scope.Path),
+        });
+    }
+
+    /// <summary>Opens the cleanup page for the user's temp folder (%TEMP%).</summary>
+    public void OpenTempCleanup() => _ = NavigateAsync(_navigation.Cleanup(_cleanupScanner.UserTempFolder));
+
+    /// <summary>Cleanup page: opens the folder that holds <paramref name="path"/>, with it selected.</summary>
+    public void OpenCleanupItem(string path)
+    {
+        if (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)) is { } folder)
+        {
+            _pendingSelection = new HashSet<string>([path], StringComparer.OrdinalIgnoreCase);
+            _ = NavigateAsync(_navigation.FromPath(folder));
+        }
     }
 
     /// <summary>Storage analyzer: a folder row drills down into its own analysis, a file row opens its folder with the file selected.</summary>
