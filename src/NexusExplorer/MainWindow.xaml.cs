@@ -504,16 +504,24 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // ContentDialog caps its width at 548 px by default, which clipped the key chips.
+        // Size the editor from the window instead: up to 900 px, never wider than the window
+        // (minus margins). Below ~480 px the list scrolls sideways instead of clipping.
+        double contentWidth = Math.Clamp(RootGrid.ActualWidth - 120, 480, 900);
+        var view = new ShortcutsView(ViewModel.Shortcuts) { Width = contentWidth };
+
         var dialog = new ContentDialog
         {
             XamlRoot = RootGrid.XamlRoot,
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
             RequestedTheme = RootGrid.ActualTheme,
             Title = "Keyboard shortcuts",
-            Content = new ShortcutsView(ViewModel.Shortcuts),
+            Content = view,
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Close,
         };
+        // 24 px dialog padding on each side, plus a little slack for the scroll bar.
+        dialog.Resources["ContentDialogMaxWidth"] = contentWidth + 64;
 
         // Window shortcuts pause while the editor is open (it records keys itself).
         ViewModel.Shortcuts.IsSuspended = true;

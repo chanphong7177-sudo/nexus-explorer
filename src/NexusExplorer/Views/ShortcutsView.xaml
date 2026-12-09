@@ -4,7 +4,8 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- Keyboard shortcut reference and editor. Rows are built in code (one per command). -->
-  <Grid Width="560" RowSpacing="8">
+  <!-- Width is set by the dialog host from the window size (see MainWindow.ShowShortcutsAsync). -->
+  <Grid RowSpacing="8">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
@@ -31,7 +32,9 @@
       </InfoBar.ActionButton>
     </InfoBar>
 
-    <ScrollViewer Grid.Row="3" MaxHeight="440" VerticalScrollBarVisibility="Auto">
+    <!-- Horizontal scrolling is the fallback when the window is too narrow for the key chips. -->
+    <ScrollViewer Grid.Row="3" MaxHeight="440" VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto">
       <StackPanel x:Name="Rows" />
     </ScrollViewer>
   </Grid>
