@@ -220,6 +220,14 @@ public sealed class UpdateService : IUpdateService
                 return;
             }
 
+            // Check the file again right before running it: it sat on disk since the download.
+            if (!IsInstallerIntact(pending))
+            {
+                _log.Warn($"The downloaded installer for {pending.Version} no longer matches its SHA-256; it is deleted, not run.");
+                ClearUpdatesFolder();
+                return;
+            }
+
             pending.Attempts++;
             WritePending(pending);
 
@@ -323,6 +331,28 @@ public sealed class UpdateService : IUpdateService
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"NexusExplorer/{CurrentVersion.ToString(3)}");
         return http;
+    }
+
+    /// <summary>The pending installer is inside the updates folder and still has the hash from update.json.</summary>
+    private static bool IsInstallerIntact(PendingUpdate pending)
+    {
+        try
+        {
+            var folder = Path.GetFullPath(UpdatesDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var file = Path.GetFullPath(pending.Path);
+            if (!file.StartsWith(folder, StringComparison.OrdinalIgnoreCase) || pending.Sha256.Length != 64)
+            {
+                return false;
+            }
+
+            using var stream = File.OpenRead(file);
+            var actual = Convert.ToHexString(SHA256.HashData(stream));
+            return actual.Equals(pending.Sha256, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private PendingUpdate? ReadPending()
