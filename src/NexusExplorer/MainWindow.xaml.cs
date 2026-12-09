@@ -70,6 +70,8 @@ public sealed partial class MainWindow : Window
         ViewModel.SearchIndexSettingsRequested += async (_, _) => await ShowSearchIndexSettingsAsync();
         ViewModel.SaveSearchRequested += async (_, _) => await SaveActiveSearchAsync();
         ViewModel.TransferCenterRequested += (_, _) => ShowTransferCenter();
+        ViewModel.HistoryRequested += (_, _) => HistoryButton.Flyout?.ShowAt(HistoryButton);
+        ViewModel.UndoRequested += async (_, _) => await App.Current.Services.GetRequiredService<HistoryViewModel>().UndoLatestAsync();
         TransferCenter.OpenRequested += (_, _) => ShowTransferCenter();
         TransferCenter.ConflictsPending += async (_, _) => await AnswerConflictsAsync();
         ViewModel.ActivePaneChanged += (_, _) =>

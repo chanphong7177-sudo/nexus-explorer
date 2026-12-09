@@ -264,6 +264,27 @@ in the status bar, or `Ctrl+Shift+J`.
 - Junctions and symbolic links inside copied folders are not followed (they are listed instead).
 - *Use the Windows copy dialog instead* (in the Transfer Center) brings back the old behaviour.
 
+## History and undo (0.9.0)
+
+Every copy, move, rename (single and batch), delete and new folder/file is recorded in `nexus.db`,
+including those done from Cleanup and Duplicates, and kept between sessions (newest 500). Open the
+list from the clock icon in the title bar or `Ctrl+Shift+H`; `Ctrl+Z` undoes the latest operation
+that can still be undone. In a text box (address bar, search, rename), `Ctrl+Z` undoes typing as usual.
+
+Undo is careful rather than complete:
+
+| Operation | Undo |
+| --- | --- |
+| Copy | Each copy goes to the **Recycle Bin**, only if unchanged since (same size and date). A file the copy replaced comes back from the Recycle Bin. Folders it created are removed only when empty. |
+| Move, rename | Items go back, only where their old place is free. Moves across drives go back through the Transfer Center. |
+| Batch rename | Names go back all or nothing (swaps work). |
+| Delete to the Recycle Bin | Items are restored from the Recycle Bin (like *Restore* in Explorer), unless something with the same name is there again. |
+| New folder / new file | Removed only if still empty (the file goes to the Recycle Bin). |
+| Permanent delete | Listed, but can't be undone. |
+
+Nothing is ever overwritten or permanently deleted by an undo. Whatever was left alone is listed with
+the reason, and the entry shows *Partly undone*.
+
 ## Clean up old files (0.8)
 
 Right-click a folder or a drive (or empty space) and pick *Clean up old files*. The page lists four
@@ -378,6 +399,8 @@ Nothing is shown as "coming later" in this milestone.
 | Delete to Recycle Bin / delete permanently | `Del` / `Shift+Del` (asks first) |
 | New folder | `Ctrl+Shift+N` |
 | Transfer Center | `Ctrl+Shift+J` |
+| Undo the last file operation (outside text boxes) | `Ctrl+Z` |
+| History | `Ctrl+Shift+H` |
 | Shortcuts help | `F1`, `Ctrl+/` |
 
 ## Layout

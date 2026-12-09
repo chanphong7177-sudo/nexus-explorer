@@ -35,6 +35,14 @@ public partial class App : Application
             MainWindow.Closed += (_, _) => index.Dispose();
             var transfers = Services.GetRequiredService<ITransferService>();
             MainWindow.Closed += (_, _) => transfers.Dispose();
+            var history = Services.GetRequiredService<IOperationHistory>();
+            transfers.JobStopped += (_, job) =>
+            {
+                if (TransferHistory.From(job) is { } record)
+                {
+                    history.Record(record);
+                }
+            };
             _ = transfers.InitializeAsync();
             if (!LaunchOptions.Current.IsSecondaryWindow)
             {
@@ -92,7 +100,8 @@ public partial class App : Application
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IFolderContentProvider, PhysicalFolderContentProvider>();
         services.AddSingleton<IFileSystemService, FileSystemService>();
-        services.AddSingleton<IFileOperationService, ShellFileOperationService>();
+        services.AddSingleton<ShellFileOperationService>();
+        services.AddSingleton<IFileOperationService, RecordingFileOperationService>(); // records every operation in the history
         services.AddSingleton<IFileClipboardService, FileClipboardService>();
         services.AddSingleton<IThumbnailService, ThumbnailService>();
         services.AddSingleton<IPreviewService, PreviewService>();
@@ -114,6 +123,11 @@ public partial class App : Application
         services.AddSingleton<ITransferStore, TransferStore>();
         services.AddSingleton<ITransferService, TransferService>();
 
+        // History and undo
+        services.AddSingleton<IOperationHistory, OperationHistory>();
+        services.AddSingleton(sp => new RecycleBinRestorer(sp.GetRequiredService<IAppLogger>()));
+        services.AddSingleton<IUndoService, UndoService>();
+
         // View models
         services.AddTransient<FileBrowserViewModel>();
         services.AddSingleton<Func<FileBrowserViewModel>>(sp => () => sp.GetRequiredService<FileBrowserViewModel>());
@@ -122,6 +136,7 @@ public partial class App : Application
         services.AddSingleton<HomeViewModel>();
         services.AddTransient<SearchIndexViewModel>();
         services.AddSingleton<TransferCenterViewModel>();
+        services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<MainViewModel>();
 
         // Windows

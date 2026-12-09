@@ -19,12 +19,14 @@ public sealed partial class BatchRenameViewModel : ObservableObject
 {
     private readonly IReadOnlyList<string> _paths;
     private readonly IAppLogger _log;
+    private readonly IOperationHistory? _history;
     private IReadOnlyList<RenamePlanItem> _plan = [];
 
-    public BatchRenameViewModel(IReadOnlyList<string> paths, IAppLogger log)
+    public BatchRenameViewModel(IReadOnlyList<string> paths, IAppLogger log, IOperationHistory? history = null)
     {
         _paths = paths;
         _log = log;
+        _history = history;
         Pattern = "{name}";
         Find = string.Empty;
         Replace = string.Empty;
@@ -94,7 +96,28 @@ public sealed partial class BatchRenameViewModel : ObservableObject
         CanApply = errors == 0 && changes > 0;
     }
 
-    public Task<BatchRenameResult> ApplyAsync() => BatchRenamer.ApplyAsync(_plan, _log);
+    public async Task<BatchRenameResult> ApplyAsync()
+    {
+        var started = DateTimeOffset.Now;
+        var plan = _plan;
+        var result = await BatchRenamer.ApplyAsync(plan, _log);
+        if (result.Error is null && result.Renamed > 0 && _history is not null)
+        {
+            var items = plan.Where(p => p.Changes)
+                .Select(p => new OperationItem(p.Path, Path.Combine(Path.GetDirectoryName(p.Path)!, p.NewName)))
+                .ToList();
+            _history.Record(new OperationRecord
+            {
+                Kind = OperationKind.BatchRename,
+                Title = $"Rename {Format.Count(items.Count, "item")} (batch)",
+                Started = started,
+                Created = DateTimeOffset.Now,
+                Items = items,
+            });
+        }
+
+        return result;
+    }
 
     /// <summary>New paths of the renamed items, to select them after the folder reloads.</summary>
     public IEnumerable<string> NewPaths => _plan.Select(p => Path.Combine(Path.GetDirectoryName(p.Path)!, p.NewName));

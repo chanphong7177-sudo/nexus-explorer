@@ -14,3 +14,4 @@ global using NexusExplorer.Services.Updates;
 global using NexusExplorer.Tests.Support;
 global using Xunit;
 global using NexusExplorer.Services.Transfers;
+global using NexusExplorer.Services.History;

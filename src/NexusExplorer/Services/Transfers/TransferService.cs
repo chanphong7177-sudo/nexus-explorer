@@ -224,6 +224,7 @@ public sealed class TransferService : ITransferService
 
         job.IsResume = true;
         job.ClearErrors();
+        job.ClearResults(); // the earlier run's items are already in the history
         job.ResetProgress();
         job.Finished = null;
         job.Cancellation = new CancellationTokenSource();

@@ -118,6 +118,18 @@
         Orientation="Horizontal"
         Spacing="2">
         <Button
+          x:Name="HistoryButton"
+          AutomationProperties.Name="History and undo"
+          Style="{StaticResource NexusIconButtonStyle}"
+          ToolTipService.ToolTip="History and undo (Ctrl+Shift+H)">
+          <FontIcon Glyph="&#xE81C;" />
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <views:HistoryPanel />
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button
           x:Name="TransfersButton"
           AutomationProperties.Name="Transfer Center"
           Style="{StaticResource NexusIconButtonStyle}"

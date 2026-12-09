@@ -8,8 +8,24 @@ public sealed partial class MainViewModel
     /// <summary>Raised when the Transfer Center panel should open.</summary>
     public event EventHandler? TransferCenterRequested;
 
+    /// <summary>Raised when the history panel should open.</summary>
+    public event EventHandler? HistoryRequested;
+
+    /// <summary>Raised for Ctrl+Z: undo the latest file operation.</summary>
+    public event EventHandler? UndoRequested;
+
     private void RegisterTransferCommands(ICommandRegistry c)
     {
+        const string history = CommandCategories.History;
+        c.Register(Cmd("history.undo", "Undo the last file operation", history, "",
+            Sync(() => UndoRequested?.Invoke(this, EventArgs.Empty)),
+            "Copies go to the Recycle Bin, moves and renames go back, deleted items come back from the Recycle Bin. Nothing is overwritten.",
+            keywords: ["undo", "revert", "restore", "go back"]));
+        c.Register(Cmd("history.open", "History", history, "",
+            Sync(() => HistoryRequested?.Invoke(this, EventArgs.Empty)),
+            "Every copy, move, rename, delete and new item, with undo.",
+            keywords: ["undo", "log", "recent operations", "activity"]));
+
         const string transfers = CommandCategories.Transfers;
         c.Register(Cmd("transfers.open", "Transfer Center", transfers, "",
             Sync(() => TransferCenterRequested?.Invoke(this, EventArgs.Empty)),

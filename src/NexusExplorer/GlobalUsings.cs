@@ -14,3 +14,4 @@ global using NexusExplorer.Services.Updates;
 global using NexusExplorer.Services.Commands;
 global using NexusExplorer.Services.Search.Index;
 global using NexusExplorer.Services.Transfers;
+global using NexusExplorer.Services.History;

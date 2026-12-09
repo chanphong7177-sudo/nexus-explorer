@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 
@@ -96,6 +97,8 @@ public sealed class ShortcutService : IShortcutService
         new("view.hidden", "View", "Show or hide hidden items", [new(VirtualKey.H, Ctrl)]),
         new("file.newfolder", "Files", "New folder", [new(VirtualKey.N, Ctrl | Shift)]),
         new("transfers.open", "Files", "Transfer Center", [new(VirtualKey.J, Ctrl | Shift)]),
+        new("history.undo", "Files", "Undo the last file operation", [new(VirtualKey.Z, Ctrl)]),
+        new("history.open", "Files", "History", [new(VirtualKey.H, Ctrl | Shift)]),
 
         new("help.shortcuts", "Help", "Keyboard shortcuts", [new(VirtualKey.F1), new((VirtualKey)191, Ctrl)]),
     ];
@@ -123,6 +126,12 @@ public sealed class ShortcutService : IShortcutService
                         return;
                     }
 
+                    // Typing wins: in a text box, Ctrl+Z undoes typing, not a file operation.
+                    if (IsTextEditingGesture(gesture) && IsTextInputFocused(root))
+                    {
+                        return;
+                    }
+
                     args.Handled = true;
                     var pending = registry.ExecuteAsync(id, recordUse: false);
                 };
@@ -130,6 +139,24 @@ public sealed class ShortcutService : IShortcutService
             }
         }
     }
+
+    /// <summary>Keys a text box uses itself: plain keys, and Ctrl with editing keys.</summary>
+    internal static bool IsTextEditingGesture(KeyGesture gesture)
+    {
+        var modifiers = gesture.Modifiers & ~VirtualKeyModifiers.Shift;
+        if (modifiers == VirtualKeyModifiers.None)
+        {
+            return gesture.Key is not (>= VirtualKey.F1 and <= VirtualKey.F24) and not VirtualKey.Escape;
+        }
+
+        return modifiers == VirtualKeyModifiers.Control && gesture.Key is VirtualKey.Z or VirtualKey.Y or VirtualKey.A or VirtualKey.C
+            or VirtualKey.V or VirtualKey.X or VirtualKey.Left or VirtualKey.Right or VirtualKey.Back or VirtualKey.Delete
+            or VirtualKey.Home or VirtualKey.End;
+    }
+
+    private static bool IsTextInputFocused(UIElement root) =>
+        root.XamlRoot is { } xamlRoot
+        && FocusManager.GetFocusedElement(xamlRoot) is TextBox or PasswordBox or RichEditBox or NumberBox;
 
     public void Attach(UIElement root, IReadOnlyDictionary<string, ICommand> commands)
     {

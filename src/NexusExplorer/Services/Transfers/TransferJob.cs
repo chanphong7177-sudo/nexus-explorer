@@ -159,6 +159,14 @@ public sealed class TransferJob
         }
     }
 
+    internal void ClearResults()
+    {
+        lock (_gate)
+        {
+            _results.Clear();
+        }
+    }
+
     internal void AddBytes(long bytes) => Interlocked.Add(ref _bytesDone, bytes);
 
     internal void ResetProgress()

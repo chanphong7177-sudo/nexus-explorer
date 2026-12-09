@@ -475,7 +475,7 @@ public sealed partial class FileBrowserView : UserControl
         }
 
         var log = (NexusExplorer.Services.IAppLogger)((App)Application.Current).Services.GetService(typeof(NexusExplorer.Services.IAppLogger))!;
-        var model = new BatchRenameViewModel(paths, log);
+        var model = new BatchRenameViewModel(paths, log, (IOperationHistory?)((App)Application.Current).Services.GetService(typeof(IOperationHistory)));
         if (await BatchRenamePanel.ShowAsync(XamlRoot, model) is { } result)
         {
             await browser.AfterBatchRenameAsync(result, model.NewPaths);

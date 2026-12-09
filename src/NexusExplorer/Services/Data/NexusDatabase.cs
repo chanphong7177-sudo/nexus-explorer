@@ -90,6 +90,20 @@ public sealed class NexusDatabase : INexusDatabase
         );
         CREATE INDEX IF NOT EXISTS ix_transfers_created ON transfers (created_utc DESC);
         """,
+
+        // v4 (0.9.0): operation history for undo
+        """
+        CREATE TABLE IF NOT EXISTS operations (
+            id          INTEGER PRIMARY KEY,
+            kind        INTEGER NOT NULL,
+            title       TEXT NOT NULL,
+            started_utc TEXT NOT NULL,
+            created_utc TEXT NOT NULL,
+            items       TEXT NOT NULL,
+            state       INTEGER NOT NULL,
+            message     TEXT
+        );
+        """,
     ];
 
     private readonly IAppLogger _log;
