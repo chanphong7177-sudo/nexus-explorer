@@ -192,36 +192,11 @@ public sealed partial class FileBrowserView : UserControl
                 Browser.GoBackCommand.Execute(null);
                 e.Handled = true;
                 break;
-            case VirtualKey.Delete:
-                // Holding Delete auto-repeats; act only on the first press.
-                if (!e.KeyStatus.WasKeyDown)
-                {
-                    _ = DeleteSelectionAsync(permanent: IsDown(VirtualKey.Shift));
-                }
 
-                e.Handled = true;
-                break;
-            case VirtualKey.F2:
-                Browser.RequestRename(Browser.SelectedItems.FirstOrDefault());
-                e.Handled = true;
-                break;
-            case VirtualKey.C when IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Shift):
-                _ = Browser.CopySelectionAsync(cut: false);
-                e.Handled = true;
-                break;
-            case VirtualKey.X when IsDown(VirtualKey.Control):
-                _ = Browser.CopySelectionAsync(cut: true);
-                e.Handled = true;
-                break;
-            case VirtualKey.V when IsDown(VirtualKey.Control):
-                _ = Browser.PasteAsync();
-                e.Handled = true;
-                break;
+            // Delete, Shift+Delete, F2 and Ctrl+C/X/V/A are window shortcuts with file-list scope
+            // (Services/ShortcutMap.cs), so they can be changed in the shortcut editor.
         }
     }
-
-    private static bool IsDown(VirtualKey key) =>
-        Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
     // ----- File operations ---------------------------------------------------------------
 

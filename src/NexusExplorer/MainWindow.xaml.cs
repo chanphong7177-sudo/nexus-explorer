@@ -510,11 +510,13 @@ public sealed partial class MainWindow : Window
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
             RequestedTheme = RootGrid.ActualTheme,
             Title = "Keyboard shortcuts",
-            Content = new ShortcutsView(ViewModel.Shortcuts.Definitions),
+            Content = new ShortcutsView(ViewModel.Shortcuts),
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Close,
         };
 
+        // Window shortcuts pause while the editor is open (it records keys itself).
+        ViewModel.Shortcuts.IsSuspended = true;
         try
         {
             await dialog.ShowAsync();
@@ -522,6 +524,11 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             _log.Warn("Shortcuts dialog could not be shown.", ex);
+        }
+        finally
+        {
+            ViewModel.Shortcuts.IsSuspended = false;
+            ViewModel.Shortcuts.IsCapturing = false;
         }
     }
 

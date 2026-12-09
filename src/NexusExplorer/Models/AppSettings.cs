@@ -51,6 +51,10 @@ public sealed class AppSettings
     /// <summary>Ids of recently run commands, newest first (Command Center "Recently used").</summary>
     public List<string> RecentCommands { get; set; } = [];
 
+    // Shortcuts
+    /// <summary>User changes to keyboard shortcuts: command id to gestures ("Ctrl+Shift+P"). An empty list turns the keys off.</summary>
+    public Dictionary<string, List<string>> ShortcutOverrides { get; set; } = [];
+
     // Search
     /// <summary>The background indexer is paused by the user.</summary>
     public bool SearchIndexPaused { get; set; }
