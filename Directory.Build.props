@@ -17,8 +17,8 @@
     <Company>NEXUS</Company>
     <Product>NEXUS Explorer</Product>
     <Copyright>Copyright Â© 2026 NEXUS Explorer contributors</Copyright>
-    <Version>0.8.0</Version>
-    <InformationalVersion>0.8.0</InformationalVersion>
+    <Version>0.9.0</Version>
+    <InformationalVersion>0.9.0</InformationalVersion>
 
     <!-- GitHub repository ("owner/name") the installed app checks for new releases. Empty turns updates off. -->
     <NexusUpdateRepository>chanphong7177-sudo/nexus-explorer</NexusUpdateRepository>
