@@ -294,6 +294,7 @@ public sealed partial class MainViewModel
         c.Register(Cmd("search.focus", "Search", search, Glyphs.Search, () => RunAsync(FocusSearchCommand),
             "Type to filter this folder; Enter searches it and every subfolder.", keywords: ["find", "filter", "look for"]));
         RegisterSearchCommands(c);
+        RegisterTransferCommands(c);
 
         // Tools
         c.Register(Cmd("tool.storage", "Open Storage Analyzer", tools, Glyphs.Storage, Sync(() => ActivePane?.OpenTool(LocationKind.Storage)),

@@ -112,7 +112,7 @@ Versions are pinned centrally in `Directory.Packages.props`.
 
 ## File operations (Milestone 3)
 
-- Copy, move and delete go through the Windows shell (`SHFileOperationW`) on a background STA
+- Delete (and copy/move when *Use the Windows copy dialog* is on; see Transfer Center below) go through the Windows shell (`SHFileOperationW`) on a background STA
   thread, so you get **Explorer's own progress, replace/skip conflict and permission (UAC) dialogs**.
 - **Delete** (`Del`) sends items to the **Recycle Bin**. **Delete permanently** (`Shift+Del`) always
   asks first; the confirmation focuses *Cancel*, so Enter or Space never confirms by accident.
@@ -233,6 +233,37 @@ preview pane on the right, thumbnails in grid view, and dual panes in one tab.
   - Swaps and chains (`a→b`, `b→c`) work: items are moved to temporary names first. If any rename
     fails, everything already renamed is moved back.
 
+## Transfer Center (0.9.0)
+
+Copy and move (paste, drag and drop, *Copy/Move to other pane*) now run in NEXUS's own queue
+instead of the Windows copy dialog. Open it from the copy icon in the title bar, the progress line
+in the status bar, or `Ctrl+Shift+J`.
+
+- **Queue**: transfers run one at a time by default (two jobs fighting over one disk are slower).
+  Each job can be paused, resumed, cancelled, retried, run next, or started now beside the others.
+- **Never a half file under the real name**: files are copied with `CopyFileEx` (Explorer's copy
+  routine; attributes, timestamps, alternate data streams and the downloaded-from-internet mark are
+  kept) to `name.nexuspart`, and renamed only when complete.
+- **Conflicts are always asked**: *Replace* (the existing item goes to the **Recycle Bin**, only after
+  the new copy is complete; if it can't be recycled, the existing item stays), *Rename incoming*
+  ("report (2).docx"), or *Skip*. The dialog shows both items side by side and can check whether
+  their contents are identical. "Do this for the other conflicts" and "Cancel the whole transfer"
+  are there too. Folders merge; a file never replaces a folder.
+- **Optional verification**: compare every copy with its original (SHA-256) before it gets its name.
+- **Problems**:
+  - destination full: the job pauses with a message; free space, then resume. The file is copied again.
+  - drive unplugged or network share gone: the job stops as *Interrupted*; reconnect, then retry.
+  - access denied or file in use: that item is listed, the rest continue. *Retry refused items
+    with Windows* hands access-denied items to the Windows copy engine, which can ask for
+    administrator permission.
+- **Restarts**: the queue is saved in `nexus.db`. A transfer cut off by closing NEXUS (or a crash)
+  shows as *Interrupted* next time; its partial file is deleted. *Retry* recognises files already
+  finished (same size and date; for moves the content is compared before an original is deleted).
+- **Moves** on the same drive are renames. Across drives, each original is deleted only after its
+  copy is complete; folders are removed only when empty, so skipped items stay where they were.
+- Junctions and symbolic links inside copied folders are not followed (they are listed instead).
+- *Use the Windows copy dialog instead* (in the Transfer Center) brings back the old behaviour.
+
 ## Clean up old files (0.8)
 
 Right-click a folder or a drive (or empty space) and pick *Clean up old files*. The page lists four
@@ -346,6 +377,7 @@ Nothing is shown as "coming later" in this milestone.
 | Rename | `F2` |
 | Delete to Recycle Bin / delete permanently | `Del` / `Shift+Del` (asks first) |
 | New folder | `Ctrl+Shift+N` |
+| Transfer Center | `Ctrl+Shift+J` |
 | Shortcuts help | `F1`, `Ctrl+/` |
 
 ## Layout

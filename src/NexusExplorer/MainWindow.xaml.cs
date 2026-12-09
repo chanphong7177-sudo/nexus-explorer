@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(MainViewModel viewModel, IThemeService theme, IShortcutService shortcuts, ISettingsService settings, IAppLogger log)
     {
         ViewModel = viewModel;
+        TransferCenter = App.Current.Services.GetRequiredService<TransferCenterViewModel>();
         _theme = theme;
         _settings = settings;
         _log = log;
@@ -68,6 +69,9 @@ public sealed partial class MainWindow : Window
         ViewModel.ShortcutsRequested += async (_, _) => await ShowShortcutsAsync();
         ViewModel.SearchIndexSettingsRequested += async (_, _) => await ShowSearchIndexSettingsAsync();
         ViewModel.SaveSearchRequested += async (_, _) => await SaveActiveSearchAsync();
+        ViewModel.TransferCenterRequested += (_, _) => ShowTransferCenter();
+        TransferCenter.OpenRequested += (_, _) => ShowTransferCenter();
+        TransferCenter.ConflictsPending += async (_, _) => await AnswerConflictsAsync();
         ViewModel.ActivePaneChanged += (_, _) =>
         {
             SyncSearchBox();
@@ -99,6 +103,64 @@ public sealed partial class MainWindow : Window
     }
 
     public MainViewModel ViewModel { get; }
+
+    public TransferCenterViewModel TransferCenter { get; }
+
+    private bool _answeringConflicts;
+
+    private void ShowTransferCenter() => TransfersButton.Flyout?.ShowAt(TransfersButton);
+
+    private void TransferSummary_Click(object sender, RoutedEventArgs e) => ShowTransferCenter();
+
+    /// <summary>Shows waiting conflicts one at a time. Only one dialog can be open, so this waits its turn.</summary>
+    private async Task AnswerConflictsAsync()
+    {
+        if (_answeringConflicts)
+        {
+            return;
+        }
+
+        _answeringConflicts = true;
+        try
+        {
+            while (TransferCenter.HasPendingConflicts)
+            {
+                if (RootGrid.XamlRoot is null)
+                {
+                    return;
+                }
+
+                if (VisualTreeHelperOpenPopups())
+                {
+                    await Task.Delay(400); // another dialog is open; ask after it closes
+                    continue;
+                }
+
+                if (TransferCenter.TakeConflict() is not { } request)
+                {
+                    continue;
+                }
+
+                ConflictResolution answer;
+                try
+                {
+                    answer = await TransferConflictDialog.ShowAsync(RootGrid.XamlRoot, RootGrid.ActualTheme, request);
+                }
+                catch (Exception ex)
+                {
+                    // Never guess for the user: without an answer the item is skipped, not replaced.
+                    _log.Warn("Conflict dialog could not be shown; the item is skipped.", ex);
+                    answer = new ConflictResolution(ConflictChoice.Skip);
+                }
+
+                request.Answer(answer);
+            }
+        }
+        finally
+        {
+            _answeringConflicts = false;
+        }
+    }
 
     // ----- Window chrome --------------------------------------------------------------------
 

@@ -118,6 +118,27 @@
         Orientation="Horizontal"
         Spacing="2">
         <Button
+          x:Name="TransfersButton"
+          AutomationProperties.Name="Transfer Center"
+          Style="{StaticResource NexusIconButtonStyle}"
+          ToolTipService.ToolTip="Transfer Center (Ctrl+Shift+J)">
+          <Grid>
+            <FontIcon Glyph="&#xE8C8;" />
+            <ProgressRing
+              Width="26"
+              Height="26"
+              IsActive="{x:Bind TransferCenter.HasActive, Mode=OneWay}"
+              IsIndeterminate="{x:Bind TransferCenter.SummaryIndeterminate, Mode=OneWay}"
+              Value="{x:Bind TransferCenter.SummaryProgress, Mode=OneWay}"
+              Visibility="{x:Bind helpers:XamlHelpers.Show(TransferCenter.HasActive), Mode=OneWay}" />
+          </Grid>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <views:TransfersPanel />
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button
           AutomationProperties.Name="Toggle theme"
           Command="{x:Bind ViewModel.ToggleThemeCommand}"
           Style="{StaticResource NexusIconButtonStyle}"
@@ -546,6 +567,18 @@
         </StackPanel>
         <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.ActivePane.ItemCountText, Mode=OneWay, FallbackValue=''}" />
         <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{ThemeResource NexusAccentBrush}" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind ViewModel.ActivePane.SelectionText, Mode=OneWay, FallbackValue=''}" />
+        <HyperlinkButton
+          Grid.Column="3"
+          Padding="4,0"
+          VerticalAlignment="Center"
+          AutomationProperties.Name="Open the Transfer Center"
+          Click="TransferSummary_Click"
+          Visibility="{x:Bind helpers:XamlHelpers.Show(TransferCenter.HasActive), Mode=OneWay}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ProgressBar Width="90" VerticalAlignment="Center" IsIndeterminate="{x:Bind TransferCenter.SummaryIndeterminate, Mode=OneWay}" ShowPaused="{x:Bind TransferCenter.NeedsAttention, Mode=OneWay}" Value="{x:Bind TransferCenter.SummaryProgress, Mode=OneWay}" />
+            <TextBlock MaxWidth="360" Style="{StaticResource NexusTertiaryTextStyle}" Text="{x:Bind TransferCenter.SummaryText, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </HyperlinkButton>
         <Border
           Grid.Column="4"
           Background="{ThemeResource NexusSampleSubtleBrush}"
